@@ -2,7 +2,7 @@
 
 TPC-mwbrowser is a compact, bootable DOS Internet browsing environment for vintage PCs, designed as a companion project to [TPC-VModem](https://github.com/gpdm/TPC-VModem). It targets the original IBM PC and compatible systems, including 8086 and 8088 machines.
 
-It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/net/dosppp/), [mTCP](https://www.brutman.com/mTCP/) PING, [CuteMouse](https://cutemouse.sourceforge.net/) and [MicroWeb](https://github.com/jhhoward/MicroWeb) by James Howard.
+It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/net/dosppp/), [mTCP](https://www.brutman.com/mTCP/) PING, [CuteMouse](https://cutemouse.sourceforge.net/) and [MicroWeb](https://github.com/jhhoward/MicroWeb).
 
 TPC-mwbrowser is neither a fork of MicroWeb nor an official MicroWeb distribution.
 
