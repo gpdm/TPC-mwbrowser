@@ -2,7 +2,9 @@
 
 TPC-mwbrowser is a compact, bootable DOS Internet browsing environment for vintage PCs, designed as a companion project to [TPC-VModem](https://github.com/gpdm/TPC-VModem). It targets the original IBM PC and compatible systems, including 8086 and 8088 machines.
 
-It combines FreeDOS, DOSPPP, mTCP PING, CuteMouse and [MicroWeb](https://github.com/jhhoward/MicroWeb) by James Howard. MicroWeb is an independent upstream project; TPC-mwbrowser is neither a fork nor an official MicroWeb distribution.
+It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/net/dosppp/), [mTCP](https://www.brutman.com/mTCP/) PING, [CuteMouse](https://cutemouse.sourceforge.net/) and [MicroWeb](https://github.com/jhhoward/MicroWeb) by James Howard.
+
+TPC-mwbrowser is neither a fork of MicroWeb nor an official MicroWeb distribution.
 
 ## Download and use
 
@@ -34,7 +36,7 @@ The 360 KiB distribution may consist of two disks if built without UPX compressi
 
 ## Build on UNIX/Linux
 
-### Prerequisites
+### Prerequisites
 
 Requirements: Bash, curl, unzip, standard shell and checksum utilities, mtools and UPX.
 
@@ -48,7 +50,7 @@ brew install mtools upx
 sudo apt install mtools upx-ucl curl unzip
 ```
 
-### Build
+### Build
 
 `build.sh` always builds all disk formats.
 
