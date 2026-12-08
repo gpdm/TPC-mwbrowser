@@ -1,0 +1,3 @@
+PACKETINT 0x60
+HOSTNAME microweb
+MTU 576

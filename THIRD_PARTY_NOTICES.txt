@@ -1,0 +1,181 @@
+TPC-mwbrowser
+Third Party Notices
+
+TPC-mwbrowser combines independently developed DOS software into a
+bootable floppy distribution. The MIT License for TPC-mwbrowser applies
+only to its original integration scripts, configuration and documentation.
+The following components retain their respective upstream licenses and
+copyright notices.
+
+Exact package versions, download URLs and checksums are recorded in
+sources.conf and in the manifests accompanying the floppy images.
+
+FreeDOS kernel and boot sector
+  KERNEL.SYS: FreeDOS kernel 2043 (8086).
+  Boot sector: FreeDOS 1.3 Floppy Edition.
+  Copyright: the respective FreeDOS contributors.
+  License: GNU General Public License, version 2 (see upstream terms).
+  https://github.com/FDOS/kernel
+  https://www.freedos.org/
+
+FreeCOM 0.85a
+  File: COMMAND.COM
+  Copyright: the FreeCOM contributors.
+  License: GNU General Public License, version 2 (see upstream terms).
+  https://github.com/FDOS/freecom
+
+FDXMS286 0.03.Temperaments
+  File: FDXMS286.SYS
+  Copyright: the FDXMS286 contributors.
+  License: GNU General Public License, version 2 (see upstream terms).
+  Source package: fdxms286.zip (see sources.conf).
+
+SRDISK 2.09d
+  File: SRDUMMY.SYS
+  Copyright (C) 1991-1996, 2005 Marko Kohtala.
+  License: GNU General Public License, version 2 (see upstream terms).
+  https://github.com/FDOS/ramdisk
+
+TurboDisk 2.42 beta
+  File: TDSK.EXE
+  Source package: tdsk242b.zip (see sources.conf).
+  License: listed as freeware in sources.conf.
+  The original copyright and precise redistribution terms of this version
+  must be confirmed before releasing images containing this component,
+  including images containing its UPX compressed executable.
+
+CuteMouse 2.1 beta 4
+  File: CTMOUSE.EXE
+  Authors: Nagy Daniel, Eric Auer and other contributors.
+  License: GNU General Public License, version 2 (see upstream terms).
+  https://cutemouse.sourceforge.net/
+
+DOSPPP 0.6 beta
+  Files: EPPPD.EXE, CHAT.EXE and TERMIN.COM
+  Copyright (c) 1997 Antonio Lopez Molero (DOSPPP).
+  EPPPD incorporates PPP code developed by Carnegie Mellon University,
+  serial code derived from KA9Q and code from the CRYNWR packet drivers.
+  DOSPPP is subject to its noncommercial redistribution conditions.
+  CHAT.EXE is in the public domain according to the DOSPPP documentation.
+  TERMIN.COM is copyright Russell Nelson and licensed under the GNU GPL.
+  Source package: dosppp06.zip (see sources.conf).
+  The original DOSPPP licensing section is reproduced below.
+
+mTCP, 2025-01-10
+  File: PING.EXE
+  Author: Michael B. Brutman.
+  License: GNU General Public License, version 3 (see upstream terms).
+  https://www.brutman.com/mTCP/
+  https://github.com/mbbrutman/mTCP
+
+MicroWeb 2.1
+  File: MICROWEB.EXE
+  Author: James Howard and contributors.
+  License: GNU General Public License, version 2 (see upstream terms).
+  MicroWeb includes Michael Brutman's mTCP networking library and other
+  upstream code subject to the notices in the MicroWeb source distribution.
+  https://github.com/jhhoward/MicroWeb/tree/v2.1
+  MicroWeb is an independent project; TPC-mwbrowser is neither a fork
+  nor an official MicroWeb distribution.
+
+UPX (Ultimate Packer for eXecutables)
+  Authors: Markus F. X. J. Oberhumer, Laszlo Molnar and John Reiser.
+  https://upx.github.io/
+  License: GNU GPL version 2 or later, with a special exception for
+  executables compressed using the unmodified UPX and its unmodified stub.
+  See https://github.com/upx/upx/blob/devel/LICENSE for the exception terms.
+  UPX itself is a build tool, not an application included on the floppy.
+  The compressed executables contain the UPX decompression stub.
+  By default, TPC-mwbrowser additionally compresses COMMAND.COM, TDSK.EXE,
+  EPPPD.EXE and CHAT.EXE for the 360 KiB image only. Other upstream
+  executables may already be compressed. Compression does not change the
+  underlying software licenses or waive their redistribution conditions.
+
+License texts and corresponding source
+
+This notice is an overview and does not replace the complete upstream
+license texts, copyright notices or corresponding source code. These
+must be supplied with binary releases as required by the applicable
+licenses, including any notices for libraries incorporated in the binaries.
+The GNU GPL texts are available at:
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+  https://www.gnu.org/licenses/gpl-3.0.html
+
+DOSPPP 0.6 beta: original licensing section from README.TXT
+
+    The TERMIN.COM and PKTSTAT.COM programs are copyrighted by Russell
+    Nelson and are released under the GNU public license. I provided it
+    only as a convenience for users. You can download it from many places.
+
+    COMTOOL.COM and COMTOOL.DOC are copyright by K.H. Weiss. They are
+    freely distributable for non commercial use. Again, I provide these
+    files only as a convenience for users.
+
+    The CHAT source code is in the public domain, so CHAT.EXE and CHAT0.EXE
+    are in the public domain too.
+
+    The PPP code on which my work is based holds the following copyright:
+
+    ***********************************************************************
+    * Copyright (c) 1989 Carnegie Mellon University.                      *
+    * All rights reserved.                                                *
+    *                                                                     *
+    * Redistribution and use in source and binary forms are permitted     *
+    * provided that the above copyright notice and this paragraph are     *
+    * duplicated in all such forms and that any documentation,            *
+    * advertising materials, and other materials related to such          *
+    * distribution and use acknowledge that the software was developed    *
+    * by Carnegie Mellon University.  The name of the                     *
+    * University may not be used to endorse or promote products derived   *
+    * from this software without specific prior written permission.       *
+    * THIS SOFTWARE IS PROVIDED ``AS IS'' AND WITHOUT ANY EXPRESS OR      *
+    * IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      *
+    * WARRANTIES OF MERCHANTIBILITY AND FITNESS FOR A PARTICULAR PURPOSE. *
+    ***********************************************************************
+
+    I release the package under the following conditions:
+
+        All products mentioned in this documentation which are patented,
+        copyrighted or are trademarks are the property of their respective
+        owners.
+
+        The various source modules written from scratch for DOS support,
+        the README.TXT, SAMPLES.TXT, DOSPPPD.FAQ, CHANGELO.TXT and
+        VJCSTAT.EXE files are Copyright (c) 1997 by Antonio Lopez Molero.
+        All applicable rights reserved.
+
+        DOS PPPD can be freely distributed for NON COMMERCIAL use, provided
+        you include this copyright notice in all the copies or derivative
+        works.  You can charge money for the process of
+        copying/transferring the files, but not for the software itself.
+        You can't include DOS PPPD as part of a commercial package without
+        prior writen permission from the author.
+
+        DOS PPPD IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND, either
+        expressed or implied, including, but not limited to, the implied
+        warranties of merchantability and fitness for a particular purpose.
+        The entire risk as to the quality and performance of the product is
+        with the user. This documentation explicitly states that DOS PPPD
+        will not work properly in some circumstances; the user assumes the
+        cost of all necessary servicing, repair or correction.
+
+        In no event will Antonio Lopez Molero be liable for damages,
+        including any general, special, incidental or consequential damages
+        arising out of the use of, or inability to use, DOS PPPD (including
+        but not limited to loss of data or data being rendered inaccurate
+        or losses sustained by the user or third parties or a failure of
+        the product to operate with any other programs), even if the author
+        has been advised of the possibility of such damages.
+
+        You may use DOS PPPD only if you have read, understood and accepted
+        all of the above conditions.
+
+        Please contact me to report bugs or errors in the document (even
+        minor ones). If you are an application developer or packet driver
+        programmer and have constructive suggestions for improving the
+        performance of DOS PPPD I'd be glad to hear from you.
+
+    Although I have a real job, donations will be greatly appreciated if
+    you feel the need to make them ;-) If you are going to use DOS PPPD in
+    a bussines environment, then a donation is strongly encouraged, if only
+    for ethic purposes. Please contact me for details.

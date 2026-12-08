@@ -1,0 +1,19 @@
+MENUDEFAULT=1,5
+MENU 1 Start without XMS (8086/8088 and compatible)
+MENU 2 Start with XMS (286 and newer)
+
+; DOS=HIGH will be ignored if XMS/HMA unavailable
+DOS=HIGH
+
+FILES=20
+BUFFERS=10
+LASTDRIVE=O
+
+2?DEVICE=A:\DOS\FDXMS286.SYS
+
+; Reserve all available drive letters up to O:
+; so the RAM disk driver can claim it
+DEVICE=A:\DOS\SRDUMMY.SYS O:
+DEVICE=A:\DOS\TDSK.EXE 0
+
+SHELL=A:\COMMAND.COM A:\ /E:1024 /P
