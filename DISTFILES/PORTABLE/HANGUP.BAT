@@ -1,0 +1,12 @@
+@ECHO OFF
+
+TERMIN 0x60
+IF ERRORLEVEL 1 ECHO TERMIN reported an error. Check EPPPD state before redialling.
+
+SET VCONNECTED=
+SET MYIP=
+SET REMIP=
+SET MTCPCFG=
+GOTO END
+
+:END

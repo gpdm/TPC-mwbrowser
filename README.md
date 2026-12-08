@@ -34,6 +34,15 @@ HANGUP
 
 The 360 KiB distribution may consist of two disks if built without UPX compression, and therefore prompt you for switching disks.
 
+### Portable DOS distribution
+
+Extract `MWB.ZIP` into a writable directory on an existing DOS installation, for example `C:\MWB`. All files reside in that directory. No boot files, RAM disk or additional system drivers are included. Simply use your existing DOS environment.
+For convenience, CTMOUSE is bundled along.
+
+Change to the application directory, i.e. `CD C:\MWB`, and run the included commands, such as `HELP.BAT`, from the current working directory.
+
+No further changes to your running system are required.
+
 ## Build on UNIX/Linux
 
 ### Prerequisites

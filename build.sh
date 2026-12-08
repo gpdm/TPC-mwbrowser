@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TPC-mwbrowser, bootable DOS browsing environment.
+# TPC-mwbrowser, DOS browsing environment.
 
 set -euo pipefail
 export LC_ALL=C
@@ -9,6 +9,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
 IMAGE_DIR="$BUILD_DIR/images"
+PORTABLE_DIR="$BUILD_DIR/portable"
 SOURCES_FILE="$PROJECT_DIR/sources.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=8192
@@ -56,7 +57,8 @@ Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
 
 Without a refresh option, ask when cached ZIP archives already exist.
 By default, UPX compression is applied only to the 360 KiB distribution.
-All four floppy formats are built automatically.
+All four floppy formats and the portable ZIP are built automatically.
+The portable distribution retains the original upstream executables.
 USAGE
 }
 
@@ -102,7 +104,7 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip dd mktemp awk wc tr cp upx mformat mcopy mdir mmd; do
+  for tool in curl unzip zip dd mktemp awk wc tr cp upx mformat mcopy mdir mmd; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
 
@@ -597,9 +599,32 @@ build_images () {
   done
 }
 
-# Function: publish_images
-# Publish all staged images only after every requested format has been built.
-publish_images () {
+# Function: build_portable
+# Assemble a flat portable distribution from the original payload and portable batch files.
+build_portable () {
+  local file
+  local portable_dir="$OUTPUT_DIR/portable/MWB"
+
+  mkdir -p "$portable_dir"
+
+  for file in NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL NET/PING.EXE WEB/MICROWEB.EXE DOS/CTMOUSE.EXE; do
+    cp "$ORIGINAL_PAYLOAD_DIR/$file" "$portable_dir/${file##*/}"
+  done
+
+  for file in DIAL.BAT NETCFG.BAT HANGUP.BAT BROWSE.BAT HELP.BAT; do
+    awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$DISTFILES_DIR/PORTABLE/$file" > "$portable_dir/$file"
+  done
+
+  echo 'Package portable DOS distribution'
+  (
+    cd "$portable_dir"
+    zip -q "$OUTPUT_DIR/portable/MWB.ZIP" *
+  )
+}
+
+# Function: publish_outputs
+# Publish the staged floppy images and portable distribution after the build.
+publish_outputs () {
   local size file split=no
 
   if [ -f "$OUTPUT_DIR/360/360_2.img" ]; then
@@ -617,6 +642,10 @@ publish_images () {
   if [ "$split" = no ]; then
     rm -f "$IMAGE_DIR/360/360_2.img" "$IMAGE_DIR/360/360_2.img.meta"
   fi
+
+  mkdir -p "$PORTABLE_DIR"
+  rm -rf "$PORTABLE_DIR/MWB"
+  mv -f "$OUTPUT_DIR/portable/MWB" "$OUTPUT_DIR/portable/MWB.ZIP" "$PORTABLE_DIR/"
 }
 
 # Function: exit_function
@@ -657,6 +686,8 @@ exit_function () {
   prepare_payload
   prepare_boot_sector
   build_images
-  publish_images
+  build_portable
+  publish_outputs
 
   echo "Images and manifests: $IMAGE_DIR"
+  echo "Portable distribution: $PORTABLE_DIR"
