@@ -4,7 +4,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-VERSION="0.1.6"
+VERSION="0.1.7"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
