@@ -6,6 +6,16 @@ It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.or
 
 TPC-mwbrowser is neither a fork of MicroWeb nor an official MicroWeb distribution.
 
+## MicroWeb already provides bootable floppy images, so why another distribution?
+
+MicroWeb itself provides bootable FreeDOS floppy images, as described in its [Getting Started section](https://github.com/jhhoward/MicroWeb#getting-started). These images are configured for NE2000 network adapters and assume that such an adapter, or its emulated equivalent, is available.
+
+However, they do not include a PPP dialer for establishing an Internet connection via a serial modem.
+
+This is where TPC-mwbrowser comes in. It provides a similarly compact, bootable DOS environment, but is specifically adapted and preconfigured to work with TPC-VModem, using a serial connection and PPP instead of an Ethernet network adapter.
+
+While primarily designed as a companion to TPC-VModem, the distribution can also be configured to work with other PPP providers.
+
 ## Download and use
 
 Ready to use floppy images are provided in the [Releases](https://github.com/gpdm/TPC-mwbrowser/releases) section in 360, 720, 1200 and 1440 KiB formats.
@@ -32,7 +42,21 @@ HANGUP
 * `HANGUP` disconnects.
 * `HELP` lists the available commands.
 
-The 360 KiB distribution may consist of two disks if built without UPX compression, and therefore prompt you for switching disks.
+### 360 KiB floppy edition
+
+The 360 KiB edition is specifically designed for early IBM PC and XT class machines equipped with 360 KiB floppy drives.
+
+To accommodate the entire distribution on a single floppy disk, several optimizations have been made:
+
+* UPX executable compression to reduce the disk footprint.
+* SvarCOM as a lightweight alternative to the FreeCOM command interpreter.
+* Reduced MicroWeb graphics support, retaining only the CGA and LOWRES data packs.
+
+Higher resolution graphics modes have been omitted to save disk space. This should not be a significant limitation given the intended hardware.
+
+When built without UPX compression, the distribution may require two floppy disks, in which case the startup procedure will prompt you to switch disks as required.
+
+The larger floppy editions retain the full set of MicroWeb graphics data packs.
 
 ### Portable DOS distribution
 

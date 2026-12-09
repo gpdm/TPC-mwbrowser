@@ -18,3 +18,6 @@ SET REMIP=
 SET MTCPCFG=
 
 :END
+REM hangup doesn't seem to emit a line breal
+REM next line is simply there to ensure we have a line break in the output
+ECHO.

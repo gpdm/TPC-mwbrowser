@@ -4,7 +4,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-VERSION="0.1.7"
+VERSION="0.2"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
@@ -15,15 +15,15 @@ DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=8192
 REFRESH=ask
 UPX_MODE=auto
-SIZES=(360 720 1200 1440)
+STANDARD_SIZES=(720 1200 1440)
 
 COMMON=(COMMAND.COM DOS/HELP.BAT NET/DIAL.BAT NET/NETCFG.BAT NET/HANGUP.BAT WEB/BROWSE.BAT)
-BOOT_ONLY=(KERNEL.SYS FDCONFIG.SYS AUTOEXEC.BAT DOS/FDXMS286.SYS DOS/SRDUMMY.SYS DOS/TDSK.EXE DOS/CTMOUSE.EXE NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL)
-APP_ONLY=(WEB/MICROWEB.EXE NET/PING.EXE)
+SYSTEM_FILES=(KERNEL.SYS FDCONFIG.SYS AUTOEXEC.BAT DOS/FDXMS286.SYS DOS/SRDUMMY.SYS DOS/TDSK.EXE DOS/CTMOUSE.EXE)
+NETWORK_FILES=(NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL)
+APP_FILES=(WEB/MICROWEB.EXE WEB/CGA.DAT WEB/LOWRES.DAT NET/PING.EXE)
+HIRES_FILES=(WEB/DEFAULT.DAT WEB/EGA.DAT)
 DIST=(FDCONFIG.SYS AUTOEXEC.BAT DOS/HELP.BAT NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL NET/DIAL.BAT NET/NETCFG.BAT NET/HANGUP.BAT WEB/BROWSE.BAT)
-BOOT=("${BOOT_ONLY[@]}" "${COMMON[@]}")
-APP=("${COMMON[@]}" "${APP_ONLY[@]}")
-ALL=("${BOOT[@]}" "${APP_ONLY[@]}")
+UPX_FILES=(DOS/TDSK.EXE NET/EPPPD.EXE NET/CHAT.EXE DOS/CTMOUSE.EXE)
 
 PINS=()
 
@@ -104,17 +104,9 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip zip dd mktemp awk wc tr cp upx mformat mcopy mdir mmd; do
+  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx sha256sum sha1sum shasum; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
-
-  if ! command -v sha256sum >/dev/null && ! command -v shasum >/dev/null; then
-    die 'sha256sum or shasum is required'
-  fi
-
-  if ! command -v sha1sum >/dev/null && ! command -v shasum >/dev/null; then
-    die 'sha1sum or shasum is required'
-  fi
 }
 
 # Function: load_sources
@@ -147,7 +139,7 @@ load_sources () {
     PINS+=("$line")
   done < "$SOURCES_FILE"
 
-  for required in kernel freecom bootsector dosppp mtcp microweb ctmouse fdxms286 tdsk srdisk; do
+  for required in kernel freecom svarcom bootsector dosppp mtcp microweb ctmouse fdxms286 tdsk srdisk; do
     archive_name "$required" >/dev/null || die "missing source component: $required"
   done
 }
@@ -202,16 +194,15 @@ choose_refresh () {
   done
 }
 
-# Function: sha256
-# Calculate a file's SHA256 digest on Linux or macOS.
+# Function: checksum
+# Calculate a SHA1 or SHA256 digest on Linux or macOS.
 # Parameters:
-# - $1: File path
-sha256 () {
-  if command -v sha256sum >/dev/null; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    shasum -a 256 "$1" | awk '{print $1}'
-  fi
+# - $1: SHA algorithm (1 or 256)
+# - $2: File path
+checksum () {
+  local algorithm="$1" filename="$2"
+  
+  shasum -a $algorithm "$filename" | awk '{print $1}'
 }
 
 # Function: check_digest
@@ -220,22 +211,14 @@ sha256 () {
 # - $1: File path
 # - $2: Expected digest (SHA256 or sha1:...)
 check_digest () {
-  local actual
+  local algorithm=256 expected="$2" actual
 
-  case "$2" in
-    sha1:*)
-      if command -v sha1sum >/dev/null; then
-        actual="$(sha1sum "$1" | awk '{print $1}')" || return 1
-      else
-        actual="$(shasum -a 1 "$1" | awk '{print $1}')" || return 1
-      fi
-      [ "$actual" = "${2#sha1:}" ]
-      ;;
-    *)
-      actual="$(sha256 "$1")" || return 1
-      [ "$actual" = "$2" ]
-      ;;
-  esac
+  if [[ "$expected" == sha1:* ]]; then
+    algorithm=1
+    expected="${expected#sha1:}"
+  fi
+  actual="$(checksum "$algorithm" "$1")" || return 1
+  [ "$actual" = "$expected" ]
 }
 
 # Function: fetch
@@ -270,6 +253,8 @@ fetch () {
 fetch_sources () {
   local row id name url digest ver lic
 
+  choose_refresh
+
   for row in "${PINS[@]}"; do
     IFS='|' read -r id name url digest ver lic <<< "$row"
     fetch "$name" "$url" "$digest"
@@ -277,101 +262,98 @@ fetch_sources () {
 }
 
 # Function: extract
-# Extract a DOS file by case insensitive basename, preferring a unique BIN entry.
+# Extract a ZIP member by exact archive path or case insensitive basename,
+# preferring a unique BIN entry when multiple basenames match.
 # Parameters:
 # - $1: Component ID
-# - $2: Filename
+# - $2: Filename or exact archive path
 # - $3: Destination path
 extract () {
   local component="$1" name="$2" out="$3"
-  local archive zip list count
+  local archive zip list
 
   archive="$(archive_name "$component")" || die "unknown component: $component"
   zip="$CACHE_DIR/$archive"
-  list="$(unzip -Z1 "$zip" | awk -F/ -v n="$name" 'toupper($NF)==toupper(n) {print}')"
-  [ -n "$list" ] || die "$name missing in $archive"
 
-  count="$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
-  if [ "$count" != 1 ]; then
-    list="$(printf '%s\n' "$list" | awk 'toupper($0) ~ /(^|\/)BIN\//')"
-    [ -n "$list" ] || die "ambiguous $name in $archive"
-    count="$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
-    [ "$count" = 1 ] || die "ambiguous $name in $archive"
+  if [[ "$name" == */* ]]; then
+    list="$(unzip -Z1 "$zip" | awk -v n="$name" '$0==n')"
+  else
+    list="$(unzip -Z1 "$zip" | awk -F/ -v n="$name" 'toupper($NF)==toupper(n) {print}')"
+    if [[ "$list" == *$'\n'* ]]; then
+      list="$(printf '%s\n' "$list" | awk 'toupper($0) ~ /(^|\/)BIN\//')"
+      [ -n "$list" ] || die "ambiguous $name in $archive"
+    fi
   fi
 
+  [ -n "$list" ] || die "$name missing in $archive"
+  [[ "$list" != *$'\n'* ]] || die "ambiguous $name in $archive"
   unzip -p "$zip" "$list" > "$out" || die "cannot extract $list"
   [ -s "$out" ] || die "empty file: $list"
 }
 
 # Function: prepare_payload
-# Extract executables, copy DOS files, compress and prepare a split payload if needed.
+# Extract the original upstream files and copy the DOS distribution files.
 prepare_payload () {
-  local name kernel_archive freecom_archive
+  local payload="$ORIGINAL_PAYLOAD_DIR"
+  local component file member
 
-  kernel_archive="$(archive_name kernel)"
-  freecom_archive="$(archive_name freecom)"
-  unzip -p "$CACHE_DIR/$kernel_archive" bin/KERNEL.SYS > "$PAYLOAD_DIR/KERNEL.SYS"
-  unzip -p "$CACHE_DIR/$freecom_archive" BIN/COMMAND.COM > "$PAYLOAD_DIR/COMMAND.COM"
-  [ -s "$PAYLOAD_DIR/KERNEL.SYS" ] || die 'empty KERNEL.SYS'
-  [ -s "$PAYLOAD_DIR/COMMAND.COM" ] || die 'empty COMMAND.COM'
+  mkdir -p "$payload/DOS" "$payload/NET" "$payload/WEB"
 
-  mkdir -p "$PAYLOAD_DIR/DOS" "$PAYLOAD_DIR/NET" "$PAYLOAD_DIR/WEB"
-  extract fdxms286 FDXMS286.SYS "$PAYLOAD_DIR/DOS/FDXMS286.SYS"
-  extract srdisk SRDUMMY.SYS "$PAYLOAD_DIR/DOS/SRDUMMY.SYS"
-  extract tdsk TDSK.EXE "$PAYLOAD_DIR/DOS/TDSK.EXE"
-  extract dosppp EPPPD.EXE "$PAYLOAD_DIR/NET/EPPPD.EXE"
-  extract dosppp CHAT.EXE "$PAYLOAD_DIR/NET/CHAT.EXE"
-  extract dosppp TERMIN.COM "$PAYLOAD_DIR/NET/TERMIN.COM"
-  extract mtcp PING.EXE "$PAYLOAD_DIR/NET/PING.EXE"
-  extract microweb MICROWEB.EXE "$PAYLOAD_DIR/WEB/MICROWEB.EXE"
-  extract ctmouse CTMOUSE.EXE "$PAYLOAD_DIR/DOS/CTMOUSE.EXE"
+  # Component     Destination          Optional exact archive path
+  while read -r component file member; do
+    extract "$component" "${member:-${file##*/}}" "$payload/$file"
+  done <<'FILES'
+kernel          KERNEL.SYS           bin/KERNEL.SYS
+freecom         COMMAND.COM          BIN/COMMAND.COM
+fdxms286        DOS/FDXMS286.SYS
+srdisk          DOS/SRDUMMY.SYS
+tdsk            DOS/TDSK.EXE
+dosppp          NET/EPPPD.EXE
+dosppp          NET/CHAT.EXE
+dosppp          NET/TERMIN.COM
+mtcp            NET/PING.EXE
+microweb        WEB/MICROWEB.EXE
+microweb        WEB/CGA.DAT
+microweb        WEB/DEFAULT.DAT
+microweb        WEB/EGA.DAT
+microweb        WEB/LOWRES.DAT
+ctmouse         DOS/CTMOUSE.EXE
+FILES
 
-  for name in "${DIST[@]}"; do
-    [ -f "$DISTFILES_DIR/$name" ] || die "missing distribution file: $name"
-    awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$DISTFILES_DIR/$name" > "$PAYLOAD_DIR/$name"
+  for file in "${DIST[@]}"; do
+    cp "$DISTFILES_DIR/$file" "$payload/$file"
   done
-
-  if [ "$UPX_MODE" != no ]; then
-    cp -R "$ORIGINAL_PAYLOAD_DIR" "$UPX_PAYLOAD_DIR"
-    PAYLOAD_DIR="$UPX_PAYLOAD_DIR"
-    compress_payload
-  fi
-
-  select_payload 360
-  geometry 360
-  if ! fits "${ALL[@]}"; then
-    prepare_split_payload
-  fi
 }
 
 # Function: compress_payload
 # Compress the selected executables using 8086 compatible UPX compression.
+# Parameters:
+# - $1: Payload directory
+# - $2 onwards: Payload filenames
 compress_payload () {
-  local file
+  local payload="$1" file
+  shift
 
-  for file in COMMAND.COM DOS/TDSK.EXE NET/EPPPD.EXE NET/CHAT.EXE; do
-    upx --8086 --best "$PAYLOAD_DIR/$file"
-    upx -t "$PAYLOAD_DIR/$file"
+  for file in "$@"; do
+    upx --8086 --best "$payload/$file"
+    upx -t "$payload/$file"
   done
 }
 
-# Function: select_payload
-# Select the original or compressed payload for a floppy format.
-# Parameters:
-# - $1: Nominal floppy capacity in KiB
-select_payload () {
-  PAYLOAD_DIR="$ORIGINAL_PAYLOAD_DIR"
-  if [ "$UPX_MODE" = yes ] || { [ "$UPX_MODE" = auto ] && [ "$1" = 360 ]; }; then
-    PAYLOAD_DIR="$UPX_PAYLOAD_DIR"
-  fi
-}
-
 # Function: prepare_split_payload
-# Add disk instructions to the staged split distribution only.
+# Add disk instructions to HELP.BAT in the staged 360 KiB payload.
+# Parameters:
+# - $1: Payload directory
 prepare_split_payload () {
-  cp -R "$PAYLOAD_DIR" "$SPLIT_PAYLOAD_DIR"
+  local help="$1/DOS/HELP.BAT"
 
-  awk '{sub(/\r$/, ""); if ($0 ~ /^ECHO (DIAL |NETCFG |HANGUP )/) $0=$0 " (Disk 1)"; if ($0 ~ /^ECHO (BROWSE |PING )/) $0=$0 " (Disk 2)"; printf "%s\r\n", $0}' "$PAYLOAD_DIR/DOS/HELP.BAT" > "$SPLIT_PAYLOAD_DIR/DOS/HELP.BAT"
+  awk '{
+    sub(/\r$/, "")
+    if ($0 ~ /^ECHO (DIAL |NETCFG |HANGUP )/) $0=$0 " (Disk 1)"
+    if ($0 ~ /^ECHO (BROWSE |PING )/) $0=$0 " (Disk 2)"
+    printf "%s\r\n", $0
+  }' "$help" > "$help.tmp"
+  mv -f "$help.tmp" "$help"
 }
 
 # Function: bytes
@@ -388,78 +370,67 @@ bytes () {
 # - $1: Nominal floppy capacity in KiB (360, 720, 1200 or 1440)
 geometry () {
   case "$1" in
-    360)
-      CAP=362496
-      CLUSTER=1024
-      ;;
-    720)
-      CAP=730112
-      CLUSTER=1024
-      ;;
-    1200)
-      CAP=1213952
-      CLUSTER=512
-      ;;
-    1440)
-      CAP=1457664
-      CLUSTER=512
-      ;;
-    *)
-      die "unsupported geometry: $1"
-      ;;
+    360)  CAP=362496;  CLUSTER=1024 ;;
+    720)  CAP=730112;  CLUSTER=1024 ;;
+    1200) CAP=1213952; CLUSTER=512 ;;
+    1440) CAP=1457664; CLUSTER=512 ;;
+    *) die "unsupported geometry: $1" ;;
   esac
 }
 
 # Function: allocated
 # Calculate FAT12 payload space including directory entries and cluster allocation.
 # Parameters:
-# - $1: Cluster size in bytes
-# - $2 onwards: Payload filenames
+# - $1: Payload directory
+# - $2: Cluster size in bytes
+# - $3 onwards: Payload filenames
 allocated () {
-  local cluster="$1" file n sub_dir entries total=0
-  shift
+  local payload="$1" cluster="$2" file n sub_dir entries total=0
+  shift 2
 
   for file in "$@"; do
-    n="$(bytes "$PAYLOAD_DIR/$file")" || return 1
+    n="$(bytes "$payload/$file")" || return 1
     total=$((total + (n + cluster - 1) / cluster * cluster))
   done
 
+  # All three directories are created on every image, even if empty.
   # The distribution only uses one level of subdirectories and 8.3 names.
   # Each directory also contains the . and .. entries.
   for sub_dir in DOS NET WEB; do
-    entries=0
+    entries=2
     for file in "$@"; do
       if [[ "$file" == "$sub_dir/"* ]]; then
         entries=$((entries + 1))
       fi
     done
-    if [ "$entries" -gt 0 ]; then
-      n=$(((entries + 2) * 32))
-      total=$((total + (n + cluster - 1) / cluster * cluster))
-    fi
+    n=$((entries * 32))
+    total=$((total + (n + cluster - 1) / cluster * cluster))
   done
 
   echo "$total"
 }
 
 # Function: fits
-# Check whether the payload fits the current geometry with the runtime reserve.
+# Report the allocated space and check the geometry against the runtime reserve.
 # Parameters:
-# - $@: Payload filenames
+# - $1: Payload directory
+# - $2: Nominal floppy capacity in KiB
+# - $3 onwards: Payload filenames
 fits () {
-  local used
+  local payload="$1" size="$2" used CAP CLUSTER
+  shift 2
 
-  used="$(allocated "$CLUSTER" "$@")" || die 'cannot calculate payload size'
+  geometry "$size"
+  used="$(allocated "$payload" "$CLUSTER" "$@")" || die 'cannot calculate payload size'
+  printf '%4s KiB: allocated %d, capacity %d, remaining %d bytes (reserve %d)\n' \
+    "$size" "$used" "$CAP" "$((CAP - used))" "$RESERVE"
   [ "$used" -le "$((CAP - RESERVE))" ]
 }
 
 # Function: prepare_boot_sector
 # Extract the FreeDOS FAT12 boot sector from the pinned donor floppy image.
 prepare_boot_sector () {
-  local archive
-
-  archive="$(archive_name bootsector)"
-  unzip -p "$CACHE_DIR/$archive" 720k/x86BOOT.img > "$STAGE_DIR/x86BOOT.img"
+  extract bootsector 720k/x86BOOT.img "$STAGE_DIR/x86BOOT.img"
   dd if="$STAGE_DIR/x86BOOT.img" bs=512 count=1 of="$STAGE_DIR/boot.bin" 2>/dev/null
   [ "$(bytes "$STAGE_DIR/boot.bin")" = 512 ] || die 'invalid boot sector'
 }
@@ -478,7 +449,7 @@ prepare_archive_manifest () {
         *) verification="sha256 $digest" ;;
       esac
       printf '%s\n  url: %s\n  sha256: %s\n  verification: %s\n  license: %s\n' \
-        "$ver" "$url" "$(sha256 "$CACHE_DIR/$name")" "$verification" "$lic"
+        "$ver" "$url" "$(checksum 256 "$CACHE_DIR/$name")" "$verification" "$lic"
     done
   } > "$ARCHIVE_MANIFEST_FILE"
 }
@@ -486,15 +457,16 @@ prepare_archive_manifest () {
 # Function: write_manifest
 # Record the image identity, free space, archive provenance and payload hashes.
 # Parameters:
-# - $1: Image path
-# - $2: Size in KiB
-# - $3: Bootable (yes/no)
-# - $4: Actual free bytes
-# - $5 onwards: Payload filenames
+# - $1: Payload directory
+# - $2: Image path
+# - $3: Size in KiB
+# - $4: Bootable (yes/no)
+# - $5: Actual free bytes
+# - $6 onwards: Payload filenames
 write_manifest () {
-  local img="$1" size="$2" boot="$3" actual="$4"
+  local payload="$1" img="$2" size="$3" boot="$4" actual="$5"
   local file
-  shift 4
+  shift 5
 
   {
     echo 'project: TPC-mwbrowser'
@@ -504,13 +476,13 @@ write_manifest () {
     echo "bootable_by_design: $boot"
     echo "free_bytes: $actual"
     echo "built_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "image_sha256: $(sha256 "$img")"
+    echo "image_sha256: $(checksum 256 "$img")"
     echo
     cat "$ARCHIVE_MANIFEST_FILE"
     echo
     echo 'Files (bytes, SHA256):'
     for file in "$@"; do
-      printf '%s %s %s\n' "$file" "$(bytes "$PAYLOAD_DIR/$file")" "$(sha256 "$PAYLOAD_DIR/$file")"
+      printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
     done
   } > "$img.meta"
 }
@@ -518,15 +490,16 @@ write_manifest () {
 # Function: make_image
 # Format a staged floppy, copy its payload and check the actual free space.
 # Parameters:
-# - $1: Size in KiB
-# - $2: Disk number
-# - $3: Volume label
-# - $4: Bootable (yes/no)
-# - $5 onwards: Payload filenames
+# - $1: Payload directory
+# - $2: Size in KiB
+# - $3: Disk number
+# - $4: Volume label
+# - $5: Bootable (yes/no)
+# - $6 onwards: Payload filenames
 make_image () {
-  local size="$1" number="$2" label="$3" boot="$4"
+  local payload="$1" size="$2" number="$3" label="$4" boot="$5"
   local img file sub_dir actual
-  shift 4
+  shift 5
 
   img="$OUTPUT_DIR/$size/${size}_${number}.img"
   mkdir -p "$OUTPUT_DIR/$size"
@@ -543,7 +516,7 @@ make_image () {
   done
 
   for file in "$@"; do
-    mcopy -i "$img" "$PAYLOAD_DIR/$file" "::$file"
+    mcopy -i "$img" "$payload/$file" "::$file"
   done
 
   [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
@@ -553,49 +526,79 @@ make_image () {
   esac
   [ "$actual" -ge "$RESERVE" ] || die "runtime reserve not met: ${img##*/}"
 
-  write_manifest "$img" "$size" "$boot" "$actual" "$@"
+  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@"
   mdir -i "$img" ::
 }
 
-# Function: build_images
-# Report payload sizes and build all formats, splitting 360 KiB if necessary.
-build_images () {
-  local file size used previous_dir=""
-  local PAYLOAD_DIR
+# Function: report_payload
+# Display the size of each file in a payload.
+# Parameters:
+# - $1: Payload directory
+# - $2 onwards: Payload filenames
+report_payload () {
+  local payload="$1" file
+  shift
 
-  for size in "${SIZES[@]}"; do
-    select_payload "$size"
-    if [ "$PAYLOAD_DIR" != "$previous_dir" ]; then
-      echo
-      if [ "$PAYLOAD_DIR" = "$UPX_PAYLOAD_DIR" ]; then
-        echo 'Compressed payload (bytes):'
-      else
-        echo 'Original payload (bytes):'
-      fi
-      for file in "${ALL[@]}"; do
-        printf '%-14s %9d\n' "$file" "$(bytes "$PAYLOAD_DIR/$file")"
-      done
-      previous_dir="$PAYLOAD_DIR"
-    fi
+  for file in "$@"; do
+    printf '%-14s %9d\n' "$file" "$(bytes "$payload/$file")"
+  done
+}
 
-    geometry "$size"
-    used="$(allocated "$CLUSTER" "${ALL[@]}")"
-    printf '%4s KiB: allocated %d, capacity %d, remaining %d bytes (reserve %d)\n' \
-      "$size" "$used" "$CAP" "$((CAP - used))" "$RESERVE"
+# Function: build_360
+# Build the optimized 360 KiB edition, splitting it across two disks if necessary.
+build_360 () {
+  local payload="$STAGE_DIR/payload-360" file
+  local boot=("${SYSTEM_FILES[@]}" "${NETWORK_FILES[@]}" "${COMMON[@]}")
+  local app=("${COMMON[@]}" "${APP_FILES[@]}")
+  local files=("${boot[@]}" "${APP_FILES[@]}")
 
-    if [ "$used" -le "$((CAP - RESERVE))" ]; then
-      make_image "$size" 1 "MWB$size" yes "${ALL[@]}"
-    elif [ "$size" = 360 ]; then
-      (
-        PAYLOAD_DIR="$SPLIT_PAYLOAD_DIR"
-        fits "${BOOT[@]}" && fits "${APP[@]}" || die '360 KiB split payload exceeds capacity'
-        echo '      split required and both parts fit'
-        make_image 360 1 MWB360DISK1 yes "${BOOT[@]}"
-        make_image 360 2 MWB360DISK2 no "${APP[@]}"
-      )
-    else
-      die "full payload does not fit $size KiB"
-    fi
+  # Use SvarCOM and omit the high resolution MicroWeb resource files.
+  cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
+  extract svarcom COMMAND.COM "$payload/COMMAND.COM"
+  for file in "${HIRES_FILES[@]}"; do
+    rm "$payload/$file"
+  done
+
+  if [ "$UPX_MODE" != no ]; then
+    compress_payload "$payload" "${UPX_FILES[@]}"
+  fi
+
+  echo
+  echo '360 KiB payload (bytes):'
+  report_payload "$payload" "${files[@]}"
+
+  if fits "$payload" 360 "${files[@]}"; then
+    make_image "$payload" 360 1 MWB360 yes "${files[@]}"
+  else
+    prepare_split_payload "$payload"
+    fits "$payload" 360 "${boot[@]}" && fits "$payload" 360 "${app[@]}" || \
+      die '360 KiB split payload exceeds capacity'
+    echo '      split required and both parts fit'
+    make_image "$payload" 360 1 MWB360DISK1 yes "${boot[@]}"
+    make_image "$payload" 360 2 MWB360DISK2 no "${app[@]}"
+  fi
+}
+
+# Function: build_standard_images
+# Build the 720, 1200 and 1440 KiB editions with all graphics resources.
+build_standard_images () {
+  local payload="$ORIGINAL_PAYLOAD_DIR" size
+  local files=("${SYSTEM_FILES[@]}" "${NETWORK_FILES[@]}" "${COMMON[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}")
+
+  echo
+  if [ "$UPX_MODE" = yes ]; then
+    payload="$STAGE_DIR/upx-payload"
+    cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
+    compress_payload "$payload" COMMAND.COM "${UPX_FILES[@]}"
+    echo 'Compressed payload (bytes):'
+  else
+    echo 'Original payload (bytes):'
+  fi
+  report_payload "$payload" "${files[@]}"
+
+  for size in "${STANDARD_SIZES[@]}"; do
+    fits "$payload" "$size" "${files[@]}" || die "full payload does not fit $size KiB"
+    make_image "$payload" "$size" 1 "MWB$size" yes "${files[@]}"
   done
 }
 
@@ -607,12 +610,12 @@ build_portable () {
 
   mkdir -p "$portable_dir"
 
-  for file in NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL NET/PING.EXE WEB/MICROWEB.EXE DOS/CTMOUSE.EXE; do
+  for file in "${NETWORK_FILES[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}" DOS/CTMOUSE.EXE; do
     cp "$ORIGINAL_PAYLOAD_DIR/$file" "$portable_dir/${file##*/}"
   done
 
   for file in DIAL.BAT NETCFG.BAT HANGUP.BAT BROWSE.BAT HELP.BAT; do
-    awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$DISTFILES_DIR/PORTABLE/$file" > "$portable_dir/$file"
+    cp "$DISTFILES_DIR/PORTABLE/$file" "$portable_dir/$file"
   done
 
   echo 'Package portable DOS distribution'
@@ -625,17 +628,15 @@ build_portable () {
 # Function: publish_outputs
 # Publish the staged floppy images and portable distribution after the build.
 publish_outputs () {
-  local size file split=no
+  local size split=no
 
   if [ -f "$OUTPUT_DIR/360/360_2.img" ]; then
     split=yes
   fi
 
-  for size in "${SIZES[@]}"; do
+  for size in 360 "${STANDARD_SIZES[@]}"; do
     mkdir -p "$IMAGE_DIR/$size"
-    for file in "$OUTPUT_DIR/$size/"*; do
-      mv -f "$file" "$IMAGE_DIR/$size/"
-    done
+    mv -f "$OUTPUT_DIR/$size/"* "$IMAGE_DIR/$size/"
   done
 
   # Only disk 2 of the 360 KiB set is optional.
@@ -658,36 +659,33 @@ exit_function () {
 # Init
 # -----------------------
 
-  parse_args "$@"
-  check_tools
-  load_sources
-  choose_refresh
+parse_args "$@"
+check_tools
 
-  mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
-  STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
+mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
+STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
+trap exit_function EXIT
 
-  OUTPUT_DIR="$STAGE_DIR/out"
-  ARCHIVE_MANIFEST_FILE="$STAGE_DIR/archives.meta"
-  ORIGINAL_PAYLOAD_DIR="$STAGE_DIR/payload"
-  UPX_PAYLOAD_DIR="$STAGE_DIR/upx-payload"
-  SPLIT_PAYLOAD_DIR="$STAGE_DIR/split-payload"
-  PAYLOAD_DIR="$ORIGINAL_PAYLOAD_DIR"
+OUTPUT_DIR="$STAGE_DIR/out"
+ARCHIVE_MANIFEST_FILE="$STAGE_DIR/archives.meta"
+ORIGINAL_PAYLOAD_DIR="$STAGE_DIR/payload"
 
-  mkdir -p "$PAYLOAD_DIR" "$OUTPUT_DIR"
+mkdir -p "$ORIGINAL_PAYLOAD_DIR" "$OUTPUT_DIR"
 
 # -----------------------
 # Main
 # -----------------------
 
-  trap exit_function EXIT
+load_sources
+fetch_sources
+prepare_archive_manifest
+prepare_payload
+prepare_boot_sector
 
-  fetch_sources
-  prepare_archive_manifest
-  prepare_payload
-  prepare_boot_sector
-  build_images
-  build_portable
-  publish_outputs
+build_portable
+build_360
+build_standard_images
+publish_outputs
 
-  echo "Images and manifests: $IMAGE_DIR"
-  echo "Portable distribution: $PORTABLE_DIR"
+echo "Images and manifests: $IMAGE_DIR"
+echo "Portable distribution: $PORTABLE_DIR"
