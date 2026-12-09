@@ -58,6 +58,19 @@ When built without UPX compression, the distribution may require two floppy disk
 
 The larger floppy editions retain the full set of MicroWeb graphics data packs.
 
+### Serial port and baud rate configuration
+
+By default, `DIAL` uses COM1 at 38400 baud, as this is also the default of `TPC-VModem`.
+Both settings can be overridden using DOS environment variables, without modifying any configuration files.
+
+For example:
+
+```dos
+SET COMPORT=COM2
+SET BAUD=9600
+DIAL
+```
+
 ### Portable DOS distribution
 
 Extract `MWB.ZIP` into a writable directory on an existing DOS installation, for example `C:\MWB`. All files reside in that directory. No boot files, RAM disk or additional system drivers are included. Simply use your existing DOS environment.
