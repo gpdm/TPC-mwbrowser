@@ -211,14 +211,13 @@ checksum () {
 # - $1: File path
 # - $2: Expected digest (SHA256 or sha1:...)
 check_digest () {
-  local algorithm=256 expected="$2" actual
+  local algorithm=256 expected="$2"
 
   if [[ "$expected" == sha1:* ]]; then
     algorithm=1
     expected="${expected#sha1:}"
   fi
-  actual="$(checksum "$algorithm" "$1")" || return 1
-  [ "$actual" = "$expected" ]
+  shasum -a $algorithm -c -s <<< "$expected  $1"
 }
 
 # Function: fetch
@@ -232,7 +231,7 @@ fetch () {
   local dst="$CACHE_DIR/$name" tmp
 
   if [ "$REFRESH" = no ] && [ -f "$dst" ]; then
-    if check_digest "$dst" "$digest" && unzip -tq "$dst" >/dev/null; then
+    if check_digest "$dst" "$digest"; then
       echo "cache : $name (checksum OK)"
       return 0
     fi
@@ -243,7 +242,6 @@ fetch () {
   echo "fetch : $url"
   curl -fsSL --retry 2 -o "$tmp" "$url" || die "download failed: $url"
   check_digest "$tmp" "$digest" || die "checksum mismatch: $name"
-  unzip -tq "$tmp" >/dev/null || die "invalid ZIP: $name"
   mv -f "$tmp" "$dst"
   echo "fetch : $name (checksum OK)"
 }
@@ -275,18 +273,17 @@ extract () {
   archive="$(archive_name "$component")" || die "unknown component: $component"
   zip="$CACHE_DIR/$archive"
 
-  if [[ "$name" == */* ]]; then
-    list="$(unzip -Z1 "$zip" | awk -v n="$name" '$0==n')"
-  else
+  list="$name"
+  if [[ "$name" != */* ]]; then
     list="$(unzip -Z1 "$zip" | awk -F/ -v n="$name" 'toupper($NF)==toupper(n) {print}')"
     if [[ "$list" == *$'\n'* ]]; then
       list="$(printf '%s\n' "$list" | awk 'toupper($0) ~ /(^|\/)BIN\//')"
       [ -n "$list" ] || die "ambiguous $name in $archive"
     fi
+    [ -n "$list" ] || die "$name missing in $archive"
+    [[ "$list" != *$'\n'* ]] || die "ambiguous $name in $archive"
   fi
 
-  [ -n "$list" ] || die "$name missing in $archive"
-  [[ "$list" != *$'\n'* ]] || die "ambiguous $name in $archive"
   unzip -p "$zip" "$list" > "$out" || die "cannot extract $list"
   [ -s "$out" ] || die "empty file: $list"
 }
@@ -364,67 +361,18 @@ bytes () {
   wc -c < "$1" | tr -d ' '
 }
 
-# Function: geometry
-# Set the usable FAT12 capacity and cluster size of a supported floppy format.
+# Function: free_bytes
+# Obtain the actual free space of a formatted floppy image using mtools.
 # Parameters:
-# - $1: Nominal floppy capacity in KiB (360, 720, 1200 or 1440)
-geometry () {
-  case "$1" in
-    360)  CAP=362496;  CLUSTER=1024 ;;
-    720)  CAP=730112;  CLUSTER=1024 ;;
-    1200) CAP=1213952; CLUSTER=512 ;;
-    1440) CAP=1457664; CLUSTER=512 ;;
-    *) die "unsupported geometry: $1" ;;
+# - $1: Image path
+free_bytes () {
+  local actual
+
+  actual="$(mdir -i "$1" :: | awk '/bytes free/ {gsub(/[^0-9]/,"",$0); print $0}')" || return 1
+  case "$actual" in
+    ''|*[!0-9]*) return 1 ;;
   esac
-}
-
-# Function: allocated
-# Calculate FAT12 payload space including directory entries and cluster allocation.
-# Parameters:
-# - $1: Payload directory
-# - $2: Cluster size in bytes
-# - $3 onwards: Payload filenames
-allocated () {
-  local payload="$1" cluster="$2" file n sub_dir entries total=0
-  shift 2
-
-  for file in "$@"; do
-    n="$(bytes "$payload/$file")" || return 1
-    total=$((total + (n + cluster - 1) / cluster * cluster))
-  done
-
-  # All three directories are created on every image, even if empty.
-  # The distribution only uses one level of subdirectories and 8.3 names.
-  # Each directory also contains the . and .. entries.
-  for sub_dir in DOS NET WEB; do
-    entries=2
-    for file in "$@"; do
-      if [[ "$file" == "$sub_dir/"* ]]; then
-        entries=$((entries + 1))
-      fi
-    done
-    n=$((entries * 32))
-    total=$((total + (n + cluster - 1) / cluster * cluster))
-  done
-
-  echo "$total"
-}
-
-# Function: fits
-# Report the allocated space and check the geometry against the runtime reserve.
-# Parameters:
-# - $1: Payload directory
-# - $2: Nominal floppy capacity in KiB
-# - $3 onwards: Payload filenames
-fits () {
-  local payload="$1" size="$2" used CAP CLUSTER
-  shift 2
-
-  geometry "$size"
-  used="$(allocated "$payload" "$CLUSTER" "$@")" || die 'cannot calculate payload size'
-  printf '%4s KiB: allocated %d, capacity %d, remaining %d bytes (reserve %d)\n' \
-    "$size" "$used" "$CAP" "$((CAP - used))" "$RESERVE"
-  [ "$used" -le "$((CAP - RESERVE))" ]
+  printf '%s\n' "$actual"
 }
 
 # Function: prepare_boot_sector
@@ -489,6 +437,8 @@ write_manifest () {
 
 # Function: make_image
 # Format a staged floppy, copy its payload and check the actual free space.
+# Return 1 if the payload cannot fit while retaining the runtime reserve.
+# Other failures stop the build.
 # Parameters:
 # - $1: Payload directory
 # - $2: Size in KiB
@@ -498,36 +448,45 @@ write_manifest () {
 # - $6 onwards: Payload filenames
 make_image () {
   local payload="$1" size="$2" number="$3" label="$4" boot="$5"
-  local img file sub_dir actual
+  local img file sub_dir actual n
   shift 5
 
   img="$OUTPUT_DIR/$size/${size}_${number}.img"
-  mkdir -p "$OUTPUT_DIR/$size"
+  mkdir -p "$OUTPUT_DIR/$size" || die "cannot create output directory: $size"
+  rm -f "$img" || die "cannot remove staged image: $img"
   echo "format: ${img##*/} ($size KiB)"
 
   if [ "$boot" = yes ]; then
-    mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" ::
+    mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" :: || die "cannot format $img"
   else
-    mformat -i "$img" -C -f "$size" -v "$label" ::
+    mformat -i "$img" -C -f "$size" -v "$label" :: || die "cannot format $img"
   fi
 
   for sub_dir in DOS NET WEB; do
-    mmd -i "$img" "::$sub_dir"
+    mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
   done
 
+  # Check actual free space before copying each file, so unrelated copy
+  # errors cannot be mistaken for insufficient floppy capacity.
+  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
   for file in "$@"; do
-    mcopy -i "$img" "$payload/$file" "::$file"
+    n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
+    if [ "$actual" -lt "$((n + RESERVE))" ]; then
+      echo "Insufficient space for $file (reserve $RESERVE bytes): ${img##*/}"
+      return 1
+    fi
+    mcopy -i "$img" "$payload/$file" "::$file" || die "cannot copy $file to $img"
+    actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
   done
 
   [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
-  actual="$(mdir -i "$img" :: | awk '/bytes free/ {gsub(/[^0-9]/,"",$0); print $0}')"
-  case "$actual" in
-    ''|*[!0-9]*) die "cannot determine free space: ${img##*/}" ;;
-  esac
-  [ "$actual" -ge "$RESERVE" ] || die "runtime reserve not met: ${img##*/}"
+  if [ "$actual" -lt "$RESERVE" ]; then
+    echo "Runtime reserve not met: ${img##*/}"
+    return 1
+  fi
 
-  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@"
-  mdir -i "$img" ::
+  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
+  mdir -i "$img" :: || die "cannot list image: $img"
 }
 
 # Function: report_payload
@@ -567,15 +526,11 @@ build_360 () {
   echo '360 KiB payload (bytes):'
   report_payload "$payload" "${files[@]}"
 
-  if fits "$payload" 360 "${files[@]}"; then
-    make_image "$payload" 360 1 MWB360 yes "${files[@]}"
-  else
+  if ! make_image "$payload" 360 1 MWB360 yes "${files[@]}"; then
+    echo '      split required'
     prepare_split_payload "$payload"
-    fits "$payload" 360 "${boot[@]}" && fits "$payload" 360 "${app[@]}" || \
-      die '360 KiB split payload exceeds capacity'
-    echo '      split required and both parts fit'
-    make_image "$payload" 360 1 MWB360DISK1 yes "${boot[@]}"
-    make_image "$payload" 360 2 MWB360DISK2 no "${app[@]}"
+    make_image "$payload" 360 1 MWB360DISK1 yes "${boot[@]}" || die '360 KiB disk 1 exceeds capacity'
+    make_image "$payload" 360 2 MWB360DISK2 no "${app[@]}" || die '360 KiB disk 2 exceeds capacity'
   fi
 }
 
@@ -597,8 +552,7 @@ build_standard_images () {
   report_payload "$payload" "${files[@]}"
 
   for size in "${STANDARD_SIZES[@]}"; do
-    fits "$payload" "$size" "${files[@]}" || die "full payload does not fit $size KiB"
-    make_image "$payload" "$size" 1 "MWB$size" yes "${files[@]}"
+    make_image "$payload" "$size" 1 "MWB$size" yes "${files[@]}" || die "full payload does not fit $size KiB"
   done
 }
 
