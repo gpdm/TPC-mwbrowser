@@ -1,5 +1,9 @@
 @ECHO OFF
 
+REM Set default COM port and baud rate if not already defined
+IF "%COMPORT%/"=="/" SET COMPORT=COM1
+IF "%BAUD%/"=="/" SET BAUD=38400
+
 IF "%VCONNECTED%"=="1" GOTO ALREADY
 IF "%TEMP%"=="" GOTO NORAM
 
@@ -13,14 +17,13 @@ GOTO CHECKDISK
 
 :RUN
 
-REM Dial from the RAM disk
+REM Dial from the RAM disk so it can create the temporary files there
 %TEMP%
 CD \
 
 IF EXIST IP-UP.BAT DEL IP-UP.BAT
-IF EXIST IP-UP.BAT GOTO FAILED
 
-EPPPD connect "CHAT -f A:\NET\CHAT.SCR"
+EPPPD %COMPORT% %BAUD% connect "CHAT -f A:\NET\CHAT.SCR"
 IF ERRORLEVEL 1 GOTO FAILED
 SET VCONNECTED=1
 IF NOT EXIST IP-UP.BAT GOTO FAILED
