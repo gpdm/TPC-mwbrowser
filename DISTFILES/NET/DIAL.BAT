@@ -2,7 +2,7 @@
 
 REM Set default COM port and baud rate if not already defined
 IF "%COMPORT%/"=="/" SET COMPORT=COM1
-IF "%BAUD%/"=="/" SET BAUD=38400
+IF "%BAUD%/"=="/" SET BAUD=57600
 
 IF "%VCONNECTED%"=="1" GOTO ALREADY
 IF "%TEMP%"=="" GOTO NORAM

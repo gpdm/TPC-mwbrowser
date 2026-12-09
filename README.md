@@ -22,7 +22,7 @@ Ready to use floppy images are provided in the [Releases](https://github.com/gpd
 
 Write the image to a floppy disk or attach it to an emulator, then boot from drive A:. Select the startup option with or without XMS, depending on your hardware. CuteMouse is loaded automatically and an 8 KiB RAM disk on `O:` holds the runtime configuration.
 
-The default TPC-VModem configuration uses COM1 at 38400 baud, and implies hardware flow control and a fully wired serial cable.
+The default TPC-VModem configuration uses COM1 at 57600 baud, and implies hardware flow control and a fully wired serial cable.
 For direct integration with TPC-VModem, the DNS server and HTTP proxy are preconfigured already.
 
 Although designed as a companion to TPC-VModem, this distribution can also be used with other PPP providers.
@@ -60,7 +60,7 @@ The larger floppy editions retain the full set of MicroWeb graphics data packs.
 
 ### Serial port and baud rate configuration
 
-By default, `DIAL` uses COM1 at 38400 baud, as this is also the default of `TPC-VModem`.
+By default, `DIAL` uses COM1 at 57600 baud, as this is also the default of `TPC-VModem`.
 Both settings can be overridden using DOS environment variables, without modifying any configuration files.
 
 For example:
