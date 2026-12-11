@@ -478,28 +478,37 @@ prepare_archive_manifest () {
 }
 
 # Function: write_manifest
-# Record the image identity, free space, archive provenance and payload hashes.
+# Record the distribution identity, archive provenance and payload hashes.
 # Parameters:
 # - $1: Payload directory
-# - $2: Image path
-# - $3: Size in KiB
+# - $2: Image or ZIP archive path
+# - $3: Size in KiB or PORTABLE
 # - $4: Bootable (yes/no)
-# - $5: Actual free bytes
+# - $5: Actual free bytes (empty for PORTABLE)
 # - $6 onwards: Payload filenames
 write_manifest () {
-  local payload="$1" img="$2" size="$3" boot="$4" actual="$5"
-  local file
+  local payload="$1" artifact="$2" size="$3" boot="$4" actual="$5"
+  local file kind=image
   shift 5
+
+  if [ "$size" = PORTABLE ]; then
+    kind=archive
+  fi
 
   {
     echo 'project: TPC-mwbrowser'
     echo "builder_version: $VERSION"
-    echo "image: ${img##*/}"
-    echo "geometry_kib: $size"
-    echo "bootable_by_design: $boot"
-    echo "free_bytes: $actual"
+    echo "$kind: ${artifact##*/}"
+    if [ "$kind" = image ]; then
+      echo "geometry_kib: $size"
+      echo "bootable_by_design: $boot"
+      echo "free_bytes: $actual"
+    else
+      echo "archive_bytes: $(bytes "$artifact")"
+      echo "bootable_by_design: $boot"
+    fi
     echo "built_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "image_sha256: $(checksum 256 "$img")"
+    echo "${kind}_sha256: $(checksum 256 "$artifact")"
     echo
     cat "$ARCHIVE_MANIFEST_FILE"
     echo
@@ -507,7 +516,7 @@ write_manifest () {
     for file in "$@"; do
       printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
     done
-  } > "$img.manifest.txt"
+  } > "$artifact.manifest.txt"
 }
 
 # Function: make_image
@@ -617,14 +626,25 @@ build_standard_images () {
 # Assemble a flat portable distribution using the same file table and overrides.
 build_portable () {
   local portable_dir="$OUTPUT_DIR/portable/MWB"
+  local archive="$OUTPUT_DIR/portable/MWB.ZIP"
 
   prepare_payload "$portable_dir" PORTABLE
 
   echo 'Package portable DOS distribution'
   (
     cd "$portable_dir"
-    zip -q "$OUTPUT_DIR/portable/MWB.ZIP" "${PAYLOAD_FILES[@]}"
+    zip -q "$archive" "${PAYLOAD_FILES[@]}"
   )
+
+  write_manifest "$portable_dir" "$archive" PORTABLE no "" "${PAYLOAD_FILES[@]}" || die "cannot write manifest: $archive"
+
+  {
+    echo
+    echo 'Portable payload (bytes):'
+    report_payload "$portable_dir" "${PAYLOAD_FILES[@]}"
+    echo "format: ${archive##*/} ($(bytes "$archive") bytes)"
+    (cd "${archive%/*}" && unzip -l "${archive##*/}") || die "cannot list archive: $archive"
+  } | tee -a "$archive.manifest.txt" || die "cannot write archive report: $archive"
 }
 
 # Function: publish_outputs
@@ -648,7 +668,7 @@ publish_outputs () {
 
   mkdir -p "$PORTABLE_DIR"
   rm -rf "$PORTABLE_DIR/MWB"
-  mv -f "$OUTPUT_DIR/portable/MWB" "$OUTPUT_DIR/portable/MWB.ZIP" "$PORTABLE_DIR/"
+  mv -f "$OUTPUT_DIR/portable/MWB" "$OUTPUT_DIR/portable/MWB.ZIP" "$OUTPUT_DIR/portable/MWB.ZIP.manifest.txt" "$PORTABLE_DIR/"
 }
 
 # Function: exit_function
