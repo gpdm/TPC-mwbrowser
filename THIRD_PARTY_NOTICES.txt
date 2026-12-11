@@ -8,7 +8,8 @@ The following components retain their respective upstream licenses and
 copyright notices.
 
 Exact package versions, download URLs and checksums are recorded in
-sources.conf and in the manifests accompanying the floppy images.
+sources.conf and in the manifests accompanying the floppy images
+and the portable ZIP archive.
 
 FreeDOS kernel and boot sector
   KERNEL.SYS: FreeDOS kernel 2043 (8086).
@@ -60,6 +61,18 @@ DOSPPP 0.6 beta
   TERMIN.COM is copyright Russell Nelson and licensed under the GNU GPL.
   Source package: dosppp06.zip (see sources.conf).
   The original DOSPPP licensing section is reproduced below.
+
+LSppp 1.0
+
+File: LSPPP.EXE
+Author: David Lindauer (LADSoft).
+License: GNU General Public License, version 2 or later (see upstream terms).
+Source package: lsppp-1.0.zip (see sources.conf).
+
+LSppp is included as an alternative PPP packet driver in the larger
+floppy editions and the portable DOS distribution.
+
+https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/net/lsppp.zip
 
 mTCP, 2025-01-10
   File: PING.EXE
