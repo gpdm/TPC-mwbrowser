@@ -1,0 +1,10 @@
+FILES=20
+BUFFERS=10
+LASTDRIVE=O
+
+; Reserve all available drive letters up to O:
+; so the RAM disk driver can claim it
+DEVICE=A:\DOS\SRDUMMY.SYS O:
+DEVICE=A:\DOS\TDSK.EXE 0
+
+SHELL=A:\COMMAND.COM /E:1024 /P

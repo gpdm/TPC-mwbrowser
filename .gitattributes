@@ -1,7 +1,7 @@
 .gitattributes# Files consumed directly by DOS tooling inside DOSBox-X must be checked out
 # with DOS (CRLF) line endings, regardless of host platform.
 DISTFILES/**/*.BAT text eol=crlf
-DISTFILES/**/FDCONFIG.SYS text eol=crlf
+DISTFILES/**/FDCONFIG*.SYS text eol=crlf
 DISTFILES/**/*.CFG text eol=crlf
 DISTFILES/**/*.SCR text eol=crlf
 DISTFILES/**/*.TPL text eol=crlf

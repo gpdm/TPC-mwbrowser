@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # TPC-mwbrowser, DOS browsing environment.
+# build script for floppy images and flat file distribution.
 
 set -euo pipefail
 export LC_ALL=C
 
-VERSION="0.2.2"
+VERSION="0.2.3"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
@@ -18,7 +19,7 @@ UPX_MODE=auto
 STANDARD_SIZES=(720 1200 1440)
 
 COMMON=(COMMAND.COM DOS/HELP.BAT NET/DIAL.BAT NET/NETCFG.BAT NET/HANGUP.BAT WEB/BROWSE.BAT)
-SYSTEM_FILES=(KERNEL.SYS FDCONFIG.SYS AUTOEXEC.BAT DOS/FDXMS286.SYS DOS/SRDUMMY.SYS DOS/TDSK.EXE DOS/CTMOUSE.EXE)
+SYSTEM_FILES=(KERNEL.SYS FDCONFIG.SYS AUTOEXEC.BAT DOS/SRDUMMY.SYS DOS/TDSK.EXE DOS/CTMOUSE.EXE)
 NETWORK_FILES=(NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL)
 APP_FILES=(WEB/MICROWEB.EXE WEB/CGA.DAT WEB/LOWRES.DAT NET/PING.EXE)
 HIRES_FILES=(WEB/DEFAULT.DAT WEB/EGA.DAT)
@@ -55,10 +56,10 @@ Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
   --version      Display the builder version.
   --help         Display this help.
 
-Without a refresh option, ask when cached ZIP archives already exist.
-By default, UPX compression is applied only to the 360 KiB distribution.
-All four floppy formats and the portable ZIP are built automatically.
-The portable distribution retains the original upstream executables.
+* Without a refresh option, asks to refresh already cached ZIP archives.
+* By default, UPX compression is applied only to the 360 KiB distribution.
+* All four floppy formats and the portable ZIP are built automatically.
+* The portable distribution retains the original upstream executables.
 USAGE
 }
 
@@ -104,7 +105,7 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx sha256sum sha1sum shasum; do
+  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
 }
@@ -288,6 +289,27 @@ extract () {
   [ -s "$out" ] || die "empty file: $list"
 }
 
+# Function: copy_distfiles
+# Copy distribution files, preferring format specific variants if present.
+# Parameters:
+# - $1: Payload directory
+# - $2: Optional floppy format in KiB
+copy_distfiles () {
+  local payload="$1" size="${2:-}"
+  local file source variant
+
+  for file in "${DIST[@]}"; do
+    source="$DISTFILES_DIR/$file"
+    variant="$DISTFILES_DIR/${file%.*}.${size}.${file##*.}"
+
+    if [ -n "$size" ] && [ -f "$variant" ]; then
+      source="$variant"
+    fi
+
+    cp "$source" "$payload/$file"
+  done
+}
+
 # Function: prepare_payload
 # Extract the original upstream files and copy the DOS distribution files.
 prepare_payload () {
@@ -317,9 +339,7 @@ microweb        WEB/LOWRES.DAT
 ctmouse         DOS/CTMOUSE.EXE
 FILES
 
-  for file in "${DIST[@]}"; do
-    cp "$DISTFILES_DIR/$file" "$payload/$file"
-  done
+  copy_distfiles "$payload"
 }
 
 # Function: compress_payload
@@ -513,6 +533,7 @@ build_360 () {
 
   # Use SvarCOM and omit the high resolution MicroWeb resource files.
   cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
+  copy_distfiles "$payload" 360
   extract svarcom COMMAND.COM "$payload/COMMAND.COM"
   for file in "${HIRES_FILES[@]}"; do
     rm "$payload/$file"
@@ -537,21 +558,22 @@ build_360 () {
 # Function: build_standard_images
 # Build the 720, 1200 and 1440 KiB editions with all graphics resources.
 build_standard_images () {
-  local payload="$ORIGINAL_PAYLOAD_DIR" size
-  local files=("${SYSTEM_FILES[@]}" "${NETWORK_FILES[@]}" "${COMMON[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}")
+  local payload="$STAGE_DIR/payload-standard" size
+  local files=("${SYSTEM_FILES[@]}" DOS/FDXMS286.SYS "${NETWORK_FILES[@]}" "${COMMON[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}")
 
-  echo
+  cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
+
   if [ "$UPX_MODE" = yes ]; then
-    payload="$STAGE_DIR/upx-payload"
-    cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
     compress_payload "$payload" COMMAND.COM "${UPX_FILES[@]}"
-    echo 'Compressed payload (bytes):'
-  else
-    echo 'Original payload (bytes):'
   fi
-  report_payload "$payload" "${files[@]}"
 
   for size in "${STANDARD_SIZES[@]}"; do
+    copy_distfiles "$payload" "$size"
+
+    echo
+    echo "$size KiB payload (bytes):"
+    report_payload "$payload" "${files[@]}"
+
     make_image "$payload" "$size" 1 "MWB$size" yes "${files[@]}" || die "full payload does not fit $size KiB"
   done
 }
@@ -616,9 +638,10 @@ exit_function () {
 parse_args "$@"
 check_tools
 
+trap exit_function EXIT
+
 mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
-trap exit_function EXIT
 
 OUTPUT_DIR="$STAGE_DIR/out"
 ARCHIVE_MANIFEST_FILE="$STAGE_DIR/archives.meta"
