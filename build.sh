@@ -5,28 +5,25 @@
 set -euo pipefail
 export LC_ALL=C
 
-VERSION="0.2.3"
+VERSION="0.3"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/BUILD"
 CACHE_DIR="$BUILD_DIR/cache"
 IMAGE_DIR="$BUILD_DIR/images"
 PORTABLE_DIR="$BUILD_DIR/portable"
 SOURCES_FILE="$PROJECT_DIR/sources.conf"
+FILES_FILE="$PROJECT_DIR/files.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=8192
 REFRESH=ask
 UPX_MODE=auto
 STANDARD_SIZES=(720 1200 1440)
 
-COMMON=(COMMAND.COM DOS/HELP.BAT NET/DIAL.BAT NET/NETCFG.BAT NET/HANGUP.BAT WEB/BROWSE.BAT)
-SYSTEM_FILES=(KERNEL.SYS FDCONFIG.SYS AUTOEXEC.BAT DOS/SRDUMMY.SYS DOS/TDSK.EXE DOS/CTMOUSE.EXE)
-NETWORK_FILES=(NET/EPPPD.EXE NET/CHAT.EXE NET/TERMIN.COM NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL)
-APP_FILES=(WEB/MICROWEB.EXE WEB/CGA.DAT WEB/LOWRES.DAT NET/PING.EXE)
-HIRES_FILES=(WEB/DEFAULT.DAT WEB/EGA.DAT)
-DIST=(FDCONFIG.SYS AUTOEXEC.BAT DOS/HELP.BAT NET/PPPD.CFG NET/CHAT.SCR NET/MTCP.TPL NET/DIAL.BAT NET/NETCFG.BAT NET/HANGUP.BAT WEB/BROWSE.BAT)
-UPX_FILES=(DOS/TDSK.EXE NET/EPPPD.EXE NET/CHAT.EXE DOS/CTMOUSE.EXE)
-
 PINS=()
+FILE_ROWS=()
+PAYLOAD_FILES=()
+BOOT_FILES=()
+APP_FILES=()
 
 # -----------------------
 # Functions
@@ -105,7 +102,7 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum; do
+  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum find tee; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
 }
@@ -114,7 +111,6 @@ check_tools () {
 # Read and validate the external, pipe separated package source table.
 load_sources () {
   local line id name url digest ver lic extra previous previous_id previous_name
-  local required
 
   [ -f "$SOURCES_FILE" ] || die "missing source table: $SOURCES_FILE"
 
@@ -140,9 +136,7 @@ load_sources () {
     PINS+=("$line")
   done < "$SOURCES_FILE"
 
-  for required in kernel freecom svarcom bootsector dosppp mtcp microweb ctmouse fdxms286 tdsk srdisk; do
-    archive_name "$required" >/dev/null || die "missing source component: $required"
-  done
+  archive_name bootsector >/dev/null || die "missing source component: bootsector"
 }
 
 # Function: archive_name
@@ -289,57 +283,118 @@ extract () {
   [ -s "$out" ] || die "empty file: $list"
 }
 
-# Function: copy_distfiles
-# Copy distribution files, preferring format specific variants if present.
-# Parameters:
-# - $1: Payload directory
-# - $2: Optional floppy format in KiB
-copy_distfiles () {
-  local payload="$1" size="${2:-}"
-  local file source variant
+# Function: load_files
+# Read the distribution file table and validate its upstream component IDs.
+load_files () {
+  local line file component member targets upx extra target
+  local target_list
 
-  for file in "${DIST[@]}"; do
-    source="$DISTFILES_DIR/$file"
-    variant="$DISTFILES_DIR/${file%.*}.${size}.${file##*.}"
+  [ -f "$FILES_FILE" ] || die "missing file table: $FILES_FILE"
 
-    if [ -n "$size" ] && [ -f "$variant" ]; then
-      source="$variant"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in
+      ''|\#*) continue ;;
+    esac
+
+    IFS='|' read -r file component member targets upx extra <<< "$line"
+    [ -n "$file" ] && [ -n "$component" ] && [ -n "$targets" ] && [ -z "$extra" ] || die "invalid file row: $line"
+    [[ "$file" != /* && "$file" != */ && "/$file/" != */../* && "/$file/" != */./* ]] || die "invalid destination: $file"
+    case "$upx" in
+      yes|no) ;;
+      *) die "invalid UPX flag: $file" ;;
+    esac
+
+    IFS=, read -r -a target_list <<< "$targets"
+    for target in "${target_list[@]}"; do
+      case "$target" in
+        360boot|360app|standard|portable) ;;
+        *) die "invalid build target: $target ($file)" ;;
+      esac
+    done
+
+    if [ "$component" != dist ]; then
+      archive_name "$component" >/dev/null || die "missing source component: $component"
     fi
+    FILE_ROWS+=("$line")
+  done < "$FILES_FILE"
 
-    cp "$source" "$payload/$file"
-  done
+  [ "${#FILE_ROWS[@]}" -gt 0 ] || die "empty file table: $FILES_FILE"
+}
+
+# Function: copy_distfile
+# Copy a local distribution file, preferring the build specific variant.
+# Parameters:
+# - $1: Relative source path in DISTFILES
+# - $2: Destination path
+# - $3: Floppy format in KiB or PORTABLE
+copy_distfile () {
+  local file="$1" out="$2" format="$3"
+  local source="$DISTFILES_DIR/$file"
+  local variant="$DISTFILES_DIR/${file%.*}.${format}.${file##*.}"
+
+  if [ -f "$variant" ]; then
+    source="$variant"
+  fi
+  cp "$source" "$out"
 }
 
 # Function: prepare_payload
-# Extract the original upstream files and copy the DOS distribution files.
+# Assemble the selected edition from the central distribution file table.
+# Populate the file lists used for image creation and the 360 KiB split.
+# Parameters:
+# - $1: Payload directory
+# - $2: Floppy format in KiB or PORTABLE
 prepare_payload () {
-  local payload="$ORIGINAL_PAYLOAD_DIR"
-  local component file member
+  local payload="$1" format="$2"
+  local row file component member targets upx dest out
 
-  mkdir -p "$payload/DOS" "$payload/NET" "$payload/WEB"
+  PAYLOAD_FILES=()
+  BOOT_FILES=()
+  APP_FILES=()
+  mkdir -p "$payload"
 
-  # Component     Destination          Optional exact archive path
-  while read -r component file member; do
-    extract "$component" "${member:-${file##*/}}" "$payload/$file"
-  done <<'FILES'
-kernel          KERNEL.SYS           bin/KERNEL.SYS
-freecom         COMMAND.COM          BIN/COMMAND.COM
-fdxms286        DOS/FDXMS286.SYS
-srdisk          DOS/SRDUMMY.SYS
-tdsk            DOS/TDSK.EXE
-dosppp          NET/EPPPD.EXE
-dosppp          NET/CHAT.EXE
-dosppp          NET/TERMIN.COM
-mtcp            NET/PING.EXE
-microweb        WEB/MICROWEB.EXE
-microweb        WEB/CGA.DAT
-microweb        WEB/DEFAULT.DAT
-microweb        WEB/EGA.DAT
-microweb        WEB/LOWRES.DAT
-ctmouse         DOS/CTMOUSE.EXE
-FILES
+  for row in "${FILE_ROWS[@]}"; do
+    IFS='|' read -r file component member targets upx <<< "$row"
 
-  copy_distfiles "$payload"
+    case "$format" in
+      360) [[ ",$targets," == *,360boot,* || ",$targets," == *,360app,* ]] || continue ;;
+      PORTABLE) [[ ",$targets," == *,portable,* ]] || continue ;;
+      *) [[ ",$targets," == *,standard,* ]] || continue ;;
+    esac
+
+    dest="$file"
+    if [ "$format" = PORTABLE ]; then
+      dest="${file##*/}"
+    fi
+    out="$payload/$dest"
+    [ ! -e "$out" ] || die "duplicate destination: $dest ($format)"
+    mkdir -p "${out%/*}"
+
+    if [ "$component" = dist ]; then
+      copy_distfile "$file" "$out" "$format"
+    else
+      extract "$component" "${member:-${file##*/}}" "$out"
+    fi
+
+    if [ "$upx" = yes ] && [ "$format" != PORTABLE ]; then
+      if [ "$UPX_MODE" = yes ] || { [ "$format" = 360 ] && [ "$UPX_MODE" = auto ]; }; then
+        compress_payload "$payload" "$dest"
+      fi
+    fi
+
+    PAYLOAD_FILES+=("$dest")
+    if [ "$format" = 360 ]; then
+      if [[ ",$targets," == *,360boot,* ]]; then
+        BOOT_FILES+=("$dest")
+      fi
+      if [[ ",$targets," == *,360app,* ]]; then
+        APP_FILES+=("$dest")
+      fi
+    fi
+  done
+
+  [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
 }
 
 # Function: compress_payload
@@ -452,7 +507,7 @@ write_manifest () {
     for file in "$@"; do
       printf '%s %s %s\n' "$file" "$(bytes "$payload/$file")" "$(checksum 256 "$payload/$file")"
     done
-  } > "$img.meta"
+  } > "$img.manifest.txt"
 }
 
 # Function: make_image
@@ -474,7 +529,6 @@ make_image () {
   img="$OUTPUT_DIR/$size/${size}_${number}.img"
   mkdir -p "$OUTPUT_DIR/$size" || die "cannot create output directory: $size"
   rm -f "$img" || die "cannot remove staged image: $img"
-  echo "format: ${img##*/} ($size KiB)"
 
   if [ "$boot" = yes ]; then
     mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" :: || die "cannot format $img"
@@ -482,9 +536,11 @@ make_image () {
     mformat -i "$img" -C -f "$size" -v "$label" :: || die "cannot format $img"
   fi
 
-  for sub_dir in DOS NET WEB; do
+  # Create the staged directory tree, including any new application directories.
+  find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
+    sub_dir="${sub_dir#"$payload/"}"
     mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
-  done
+  done || die "cannot create directory tree in $img"
 
   # Check actual free space before copying each file, so unrelated copy
   # errors cannot be mistaken for insufficient floppy capacity.
@@ -506,7 +562,13 @@ make_image () {
   fi
 
   write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
-  mdir -i "$img" :: || die "cannot list image: $img"
+  {
+    echo
+    echo "$size KiB payload (bytes):"
+    report_payload "$payload" "$@"
+    echo "format: ${img##*/} ($size KiB)"
+    mdir -i "$img" :: || die "cannot list image: $img"
+  } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
 }
 
 # Function: report_payload
@@ -526,78 +588,42 @@ report_payload () {
 # Function: build_360
 # Build the optimized 360 KiB edition, splitting it across two disks if necessary.
 build_360 () {
-  local payload="$STAGE_DIR/payload-360" file
-  local boot=("${SYSTEM_FILES[@]}" "${NETWORK_FILES[@]}" "${COMMON[@]}")
-  local app=("${COMMON[@]}" "${APP_FILES[@]}")
-  local files=("${boot[@]}" "${APP_FILES[@]}")
+  local payload="$STAGE_DIR/payload-360"
 
-  # Use SvarCOM and omit the high resolution MicroWeb resource files.
-  cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
-  copy_distfiles "$payload" 360
-  extract svarcom COMMAND.COM "$payload/COMMAND.COM"
-  for file in "${HIRES_FILES[@]}"; do
-    rm "$payload/$file"
-  done
+  prepare_payload "$payload" 360
 
-  if [ "$UPX_MODE" != no ]; then
-    compress_payload "$payload" "${UPX_FILES[@]}"
-  fi
-
-  echo
-  echo '360 KiB payload (bytes):'
-  report_payload "$payload" "${files[@]}"
-
-  if ! make_image "$payload" 360 1 MWB360 yes "${files[@]}"; then
+  if ! make_image "$payload" 360 1 MWB360 yes "${PAYLOAD_FILES[@]}"; then
     echo '      split required'
     prepare_split_payload "$payload"
-    make_image "$payload" 360 1 MWB360DISK1 yes "${boot[@]}" || die '360 KiB disk 1 exceeds capacity'
-    make_image "$payload" 360 2 MWB360DISK2 no "${app[@]}" || die '360 KiB disk 2 exceeds capacity'
+    make_image "$payload" 360 1 MWB360DISK1 yes "${BOOT_FILES[@]}" || die '360 KiB disk 1 exceeds capacity'
+    make_image "$payload" 360 2 MWB360DISK2 no "${APP_FILES[@]}" || die '360 KiB disk 2 exceeds capacity'
   fi
 }
 
 # Function: build_standard_images
-# Build the 720, 1200 and 1440 KiB editions with all graphics resources.
+# Build the 720, 1200 and 1440 KiB editions from the file table.
 build_standard_images () {
-  local payload="$STAGE_DIR/payload-standard" size
-  local files=("${SYSTEM_FILES[@]}" DOS/FDXMS286.SYS "${NETWORK_FILES[@]}" "${COMMON[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}")
-
-  cp -R "$ORIGINAL_PAYLOAD_DIR" "$payload"
-
-  if [ "$UPX_MODE" = yes ]; then
-    compress_payload "$payload" COMMAND.COM "${UPX_FILES[@]}"
-  fi
+  local payload size
 
   for size in "${STANDARD_SIZES[@]}"; do
-    copy_distfiles "$payload" "$size"
+    payload="$STAGE_DIR/payload-$size"
+    prepare_payload "$payload" "$size"
 
-    echo
-    echo "$size KiB payload (bytes):"
-    report_payload "$payload" "${files[@]}"
-
-    make_image "$payload" "$size" 1 "MWB$size" yes "${files[@]}" || die "full payload does not fit $size KiB"
+    make_image "$payload" "$size" 1 "MWB$size" yes "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
   done
 }
 
 # Function: build_portable
-# Assemble a flat portable distribution from the original payload and portable batch files.
+# Assemble a flat portable distribution using the same file table and overrides.
 build_portable () {
-  local file
   local portable_dir="$OUTPUT_DIR/portable/MWB"
 
-  mkdir -p "$portable_dir"
-
-  for file in "${NETWORK_FILES[@]}" "${APP_FILES[@]}" "${HIRES_FILES[@]}" DOS/CTMOUSE.EXE; do
-    cp "$ORIGINAL_PAYLOAD_DIR/$file" "$portable_dir/${file##*/}"
-  done
-
-  for file in DIAL.BAT NETCFG.BAT HANGUP.BAT BROWSE.BAT HELP.BAT; do
-    cp "$DISTFILES_DIR/PORTABLE/$file" "$portable_dir/$file"
-  done
+  prepare_payload "$portable_dir" PORTABLE
 
   echo 'Package portable DOS distribution'
   (
     cd "$portable_dir"
-    zip -q "$OUTPUT_DIR/portable/MWB.ZIP" *
+    zip -q "$OUTPUT_DIR/portable/MWB.ZIP" "${PAYLOAD_FILES[@]}"
   )
 }
 
@@ -617,7 +643,7 @@ publish_outputs () {
 
   # Only disk 2 of the 360 KiB set is optional.
   if [ "$split" = no ]; then
-    rm -f "$IMAGE_DIR/360/360_2.img" "$IMAGE_DIR/360/360_2.img.meta"
+    rm -f "$IMAGE_DIR/360/360_2.img" "$IMAGE_DIR/360/360_2.img.manifest.txt"
   fi
 
   mkdir -p "$PORTABLE_DIR"
@@ -638,25 +664,23 @@ exit_function () {
 parse_args "$@"
 check_tools
 
-trap exit_function EXIT
-
 mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
+trap exit_function EXIT
 
 OUTPUT_DIR="$STAGE_DIR/out"
-ARCHIVE_MANIFEST_FILE="$STAGE_DIR/archives.meta"
-ORIGINAL_PAYLOAD_DIR="$STAGE_DIR/payload"
+ARCHIVE_MANIFEST_FILE="$STAGE_DIR/archives.manifest.txt"
 
-mkdir -p "$ORIGINAL_PAYLOAD_DIR" "$OUTPUT_DIR"
+mkdir -p "$OUTPUT_DIR"
 
 # -----------------------
 # Main
 # -----------------------
 
 load_sources
+load_files
 fetch_sources
 prepare_archive_manifest
-prepare_payload
 prepare_boot_sector
 
 build_portable
