@@ -29,7 +29,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            mtools upx-ucl curl zip unzip libdigest-sha-perl deark
+            mtools upx-ucl curl zip unzip libdigest-sha-perl  build-essential
+
+      - name: Install Deark
+        run: |
+          git clone --depth 1 --branch v1.7.3 \
+            https://github.com/jsummers/deark.git /tmp/deark
+          make -C /tmp/deark -j"$(nproc)"
+          sudo install -m 755 /tmp/deark/deark /usr/local/bin/deark
+          deark -version
 
       - name: Build distributions
         run: bash build.sh --refresh
