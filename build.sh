@@ -591,7 +591,7 @@ report_payload () {
 
   for file in "$@"; do
     printf '%-14s %9d\n' "$file" "$(bytes "$payload/$file")"
-  done
+  done | sort
 }
 
 # Function: build_360
