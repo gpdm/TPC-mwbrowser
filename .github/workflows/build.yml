@@ -1,0 +1,64 @@
+name: Build TPC-mwbrowser
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'DISTFILES/**'
+      - 'sources.conf'
+      - 'files.conf'
+      - 'build.sh'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            mtools upx-ucl curl zip unzip libdigest-sha-perl
+
+      - name: Build distributions
+        run: bash build.sh --refresh
+
+      - name: Verify release files
+        run: |
+          test -s BUILD/images/360/360_1.img
+          test -s BUILD/images/360/360_1.img.manifest.txt
+          test -s BUILD/images/720/720_1.img
+          test -s BUILD/images/720/720_1.img.manifest.txt
+          test -s BUILD/images/1200/1200_1.img
+          test -s BUILD/images/1200/1200_1.img.manifest.txt
+          test -s BUILD/images/1440/1440_1.img
+          test -s BUILD/images/1440/1440_1.img.manifest.txt
+          test -s BUILD/portable/MWB.ZIP
+          test -s BUILD/portable/MWB.ZIP.manifest.txt
+
+          if [ -f BUILD/images/360/360_2.img ]; then
+            test -s BUILD/images/360/360_2.img
+            test -s BUILD/images/360/360_2.img.manifest.txt
+          fi
+
+      - name: Upload TPC-mwbrowser package
+        uses: actions/upload-artifact@v7
+        with:
+          name: TPC-mwbrowser
+          path: |
+            BUILD/images/*/*.img
+            BUILD/images/*/*.img.manifest.txt
+            BUILD/portable/MWB.ZIP
+            BUILD/portable/MWB.ZIP.manifest.txt
+          if-no-files-found: error
