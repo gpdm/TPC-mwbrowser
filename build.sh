@@ -14,7 +14,7 @@ PORTABLE_DIR="$BUILD_DIR/portable"
 SOURCES_FILE="$PROJECT_DIR/sources.conf"
 FILES_FILE="$PROJECT_DIR/files.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
-RESERVE=8192
+RESERVE=3072
 REFRESH=ask
 UPX_MODE=auto
 STANDARD_SIZES=(720 1200 1440)
@@ -102,7 +102,7 @@ parse_args () {
 check_tools () {
   local tool
 
-  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum find tee; do
+  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum find tee deark; do
     command -v "$tool" >/dev/null || die "required tool missing: $tool"
   done
 }
@@ -407,6 +407,15 @@ compress_payload () {
   shift
 
   for file in "$@"; do
+    if deark -l "$payload/$file" 2>&1 |
+      grep -F 'compressed with PKLITE' >/dev/null; then
+
+      echo "Decompress PKLITE: $file"
+
+      deark -m pklite -od "$STAGE_DIR" "$payload/$file"
+      mv -f "$STAGE_DIR/output.000.exe" "$payload/$file"
+    fi
+
     upx --8086 --best "$payload/$file"
     upx -t "$payload/$file"
   done
@@ -462,6 +471,12 @@ prepare_boot_sector () {
 # Calculate upstream archive information once for all image manifests.
 prepare_archive_manifest () {
   local row id name url digest ver lic verification
+
+  # I keep my local repos on OneDrive, which is sync'ed across multiple machines.
+  # However, that causes sometimes issue du to delays when synchronization occurs.
+  # Adding this little sleep here helps to avoid race conditions with OneDrive synchronization.
+  # It's totally not needed when you don't use OneDrive for your local repositories.
+  sleep 1
 
   {
     echo 'Upstream archives:'
