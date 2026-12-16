@@ -8,7 +8,7 @@ MICROWEB http://www.visp.test
 GOTO END
 
 :NOCONN
-ECHO Connect with DIAL first and ensure NETCFG succeeds.
-GOTO END
+ECHO Not currently connected.
+CALL HELP.BAT
 
 :END

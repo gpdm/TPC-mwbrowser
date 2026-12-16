@@ -7,7 +7,6 @@ SET VCONNECTED=
 SET MYIP=
 SET REMIP=
 SET MTCPCFG=
-GOTO END
 
 :END
 REM TERMIN doesn't seem to emit a line break

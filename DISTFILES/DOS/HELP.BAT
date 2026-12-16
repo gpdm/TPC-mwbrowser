@@ -3,7 +3,8 @@ ECHO.
 ECHO TPC-mwbrowser
 ECHO A companion project to TPC-VModem
 ECHO.
-ECHO DIAL    Establish PPP connection
+ECHO DIAL    Establish PPP connection (EPPPD)
+ECHO LSDIAL  Establish PPP connection (LSPPP)
 ECHO NETCFG  Generate mTCP configuration
 ECHO BROWSE  Launch MicroWeb
 ECHO PING    Test connectivity

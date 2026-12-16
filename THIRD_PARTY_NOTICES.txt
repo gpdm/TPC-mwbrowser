@@ -67,12 +67,13 @@ LSppp 1.0
 File: LSPPP.EXE
 Author: David Lindauer (LADSoft).
 License: GNU General Public License, version 2 or later (see upstream terms).
-Source package: lsppp-1.0.zip (see sources.conf).
+Source package: LSP101WU.zip (see sources.conf).
 
-LSppp is included as an alternative PPP packet driver in the larger
-floppy editions and the portable DOS distribution.
+LSPPP is included as an alternative PPP packet driver in the larger
+floppy editions and the portable DOS distribution, and as the primary packet driver
+in the 360k floppy edition.
 
-https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/net/lsppp.zip
+https://github.com/gpdm/LSPPP
 
 mTCP, 2025-01-10
   File: PING.EXE

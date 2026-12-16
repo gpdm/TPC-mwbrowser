@@ -53,7 +53,8 @@ IF ERRORLEVEL 1 GOTO MWERROR
 GOTO END
 
 :NOCONN
-ECHO Connect with DIAL first and ensure NETCFG succeeds.
+ECHO Not currently connected.
+CALL HELP.BAT
 
 :END
 cd \
