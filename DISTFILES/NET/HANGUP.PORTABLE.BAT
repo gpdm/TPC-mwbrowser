@@ -10,6 +10,6 @@ SET MTCPCFG=
 GOTO END
 
 :END
-REM hangup doesn't seem to emit a line breal
+REM TERMIN doesn't seem to emit a line break
 REM next line is simply there to ensure we have a line break in the output
 ECHO.
