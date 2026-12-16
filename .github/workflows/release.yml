@@ -1,0 +1,106 @@
+name: Draft TPC-mwbrowser release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: TPC-mwbrowser
+          path: artifacts/TPC-mwbrowser
+
+      - name: Prepare release packages
+        shell: bash
+        run: |
+          ARTIFACT="artifacts/TPC-mwbrowser"
+
+          mkdir -p release
+
+          package() {
+            local size="$1"
+            local dir="$ARTIFACT/images/$size"
+            local files=(
+              "$dir/${size}_1.img"
+              "$dir/${size}_1.img.manifest.txt"
+            )
+
+            if [ "$size" = "360" ]; then
+              if [ -f "$dir/360_2.img" ]; then
+                files+=(
+                  "$dir/360_2.img"
+                  "$dir/360_2.img.manifest.txt"
+                )
+              fi
+            fi
+
+            for file in "${files[@]}"; do
+              test -s "$file"
+            done
+
+            zip -j "release/${size}K.ZIP" "${files[@]}"
+          }
+
+          # Package floppy distributions.
+          package 360
+          package 720
+          package 1200
+          package 1440
+
+          # Package portable distribution.
+          test -s "$ARTIFACT/portable/MWB.ZIP"
+          test -s "$ARTIFACT/portable/MWB.ZIP.manifest.txt"
+
+          mkdir -p portable/MWB
+
+          unzip -q "$ARTIFACT/portable/MWB.ZIP" \
+            -d portable/MWB
+
+          cp "$ARTIFACT/portable/MWB.ZIP.manifest.txt" \
+            portable/MANIFEST.TXT
+
+          (
+            cd portable
+            zip -r ../release/PORTABLE.ZIP MANIFEST.TXT MWB
+          )
+
+          # Verify release packages.
+          for file in release/*.ZIP; do
+            unzip -tq "$file"
+          done
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          ## Release Notes
+
+          Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+          ## Changelog
+          EOF
+          )
+
+          gh release create "$GITHUB_REF_NAME" release/*.ZIP \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "TPC-mwbrowser ${GITHUB_REF_NAME#v}" \
+            --draft \
+            --verify-tag \
+            --notes "$NOTES" \
+            --generate-notes
