@@ -18,7 +18,6 @@ DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=3072
 REFRESH=ask
 UPX_MODE=auto
-UPX=upx
 STANDARD_SIZES=(720 1200 1440)
 
 PINS=()
@@ -32,75 +31,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # -----------------------
 # Functions
 # -----------------------
-
-# Function: usage
-# Display the supported command line options.
-usage () {
-  cat <<'USAGE'
-Usage: ./build.sh [--refresh | --no-refresh] [--disable-upx | --enable-upx]
-       ./build.sh --version
-       ./build.sh --help
-
-  --refresh      Download all source archives again without asking.
-  --no-refresh   Reuse verified cached archives; download missing or invalid ones.
-  --disable-upx  Do not compress executables for any floppy format.
-  --enable-upx   Compress executables for all floppy formats.
-  --version      Display the builder version.
-  --help         Display this help.
-
-* Without a refresh option, asks to refresh already cached ZIP archives.
-* By default, UPX compression is applied only to the 360 KiB distribution.
-* All four floppy formats and the portable ZIP are built automatically.
-* The portable distribution retains the original upstream executables.
-USAGE
-}
-
-# Function: parse_args
-# Parse command line options and reject incompatible flags.
-# Parameters:
-# - $@: Command line arguments
-parse_args () {
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      --refresh)
-        [ "$REFRESH" != no ] || die 'conflicting refresh options'
-        REFRESH=yes
-        ;;
-      --no-refresh)
-        [ "$REFRESH" != yes ] || die 'conflicting refresh options'
-        REFRESH=no
-        ;;
-      --disable-upx)
-        UPX_MODE=no
-        ;;
-      --enable-upx)
-        UPX_MODE=yes
-        ;;
-      --version)
-        echo "TPC-mwbrowser $VERSION"
-        exit 0
-        ;;
-      -h|--help)
-        usage
-        exit 0
-        ;;
-      *)
-        die "unknown option: $1"
-        ;;
-    esac
-    shift
-  done
-}
-
-# Function: check_tools
-# Check the host utilities required for a complete image build.
-check_tools () {
-  local tool
-
-  for tool in curl unzip zip dd mktemp awk wc tr cp mformat mcopy mdir mmd upx shasum find tee deark; do
-    command -v "$tool" >/dev/null || die "required tool missing: $tool"
-  done
-}
 
 # Function: load_files
 # Read the distribution file table and validate its upstream component IDs.
@@ -358,7 +288,7 @@ publish_outputs () {
 # -----------------------
 
 parse_args "$@"
-check_tools
+check_tools zip mmd find
 
 mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
