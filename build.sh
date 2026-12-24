@@ -32,64 +32,6 @@ source "$PROJECT_DIR/lib/build/common.sh"
 # Functions
 # -----------------------
 
-# Function: prepare_payload
-# Assemble the selected edition from the central distribution file table.
-# Populate the file lists used for image creation and the 360 KiB split.
-# Parameters:
-# - $1: Payload directory
-# - $2: Floppy format in KiB or PORTABLE
-prepare_payload () {
-  local payload="$1" format="$2"
-  local row file component member targets upx dest out
-
-  PAYLOAD_FILES=()
-  BOOT_FILES=()
-  APP_FILES=()
-  mkdir -p "$payload"
-
-  for row in "${FILE_ROWS[@]}"; do
-    IFS='|' read -r file component member targets upx <<< "$row"
-
-    case "$format" in
-      360) [[ ",$targets," == *,360boot,* || ",$targets," == *,360app,* ]] || continue ;;
-      PORTABLE) [[ ",$targets," == *,portable,* ]] || continue ;;
-      *) [[ ",$targets," == *,standard,* ]] || continue ;;
-    esac
-
-    dest="$file"
-    if [ "$format" = PORTABLE ]; then
-      dest="${file##*/}"
-    fi
-    out="$payload/$dest"
-    [ ! -e "$out" ] || die "duplicate destination: $dest ($format)"
-    mkdir -p "${out%/*}"
-
-    if [ "$component" = dist ]; then
-      copy_distfile "$file" "$out" "$format"
-    else
-      extract "$component" "${member:-${file##*/}}" "$out"
-    fi
-
-    if [ "$upx" = yes ] && [ "$format" != PORTABLE ]; then
-      if [ "$UPX_MODE" = yes ] || { [ "$format" = 360 ] && [ "$UPX_MODE" = auto ]; }; then
-        compress_payload "$payload" "$dest"
-      fi
-    fi
-
-    PAYLOAD_FILES+=("$dest")
-    if [ "$format" = 360 ]; then
-      if [[ ",$targets," == *,360boot,* ]]; then
-        BOOT_FILES+=("$dest")
-      fi
-      if [[ ",$targets," == *,360app,* ]]; then
-        APP_FILES+=("$dest")
-      fi
-    fi
-  done
-
-  [ "${#PAYLOAD_FILES[@]}" -gt 0 ] || die "no files selected for $format"
-}
-
 # Function: prepare_split_payload
 # Add disk instructions to HELP.BAT in the staged 360 KiB payload.
 # Parameters:
@@ -149,7 +91,11 @@ copy_payload () {
 build_360 () {
   local payload="$STAGE_DIR/payload-360"
 
-  prepare_payload "$payload" 360
+  prepare_payload "$payload" 360 360boot 360app 360
+  select_payload_files 360boot 360
+  BOOT_FILES=(${SELECTED_FILES[@]+"${SELECTED_FILES[@]}"})
+  select_payload_files 360app 360
+  APP_FILES=(${SELECTED_FILES[@]+"${SELECTED_FILES[@]}"})
 
   make_image "$OUTPUT_DIR/360/360_1.img" 360 MWB360 yes
   if ! copy_payload "$payload" "$OUTPUT_DIR/360/360_1.img" "${PAYLOAD_FILES[@]}"; then
@@ -173,7 +119,7 @@ build_standard_images () {
 
   for size in "${STANDARD_SIZES[@]}"; do
     payload="$STAGE_DIR/payload-$size"
-    prepare_payload "$payload" "$size"
+    prepare_payload "$payload" "$size" standard "$size"
 
     make_image "$OUTPUT_DIR/$size/${size}_1.img" "$size" "MWB$size" yes
     copy_payload "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
@@ -187,7 +133,7 @@ build_portable () {
   local portable_dir="$OUTPUT_DIR/portable/MWB"
   local archive="$OUTPUT_DIR/portable/MWB.ZIP"
 
-  prepare_payload "$portable_dir" PORTABLE
+  prepare_payload "$portable_dir" PORTABLE portable
 
   echo 'Package portable DOS distribution'
   (
@@ -251,7 +197,7 @@ mkdir -p "$OUTPUT_DIR"
 # -----------------------
 
 load_sources
-load_files 360boot 360app standard portable
+load_files 360boot 360app standard portable 360 "${STANDARD_SIZES[@]}"
 fetch_sources
 prepare_archive_manifest
 prepare_boot_sector
