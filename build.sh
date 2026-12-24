@@ -134,7 +134,8 @@ publish_outputs () {
 # -----------------------
 
 parse_args "$@"
-check_tools zip mmd find
+check_tools zip mmd
+check_metadata
 
 mkdir -p "$CACHE_DIR" "$IMAGE_DIR"
 STAGE_DIR="$(mktemp -d "$BUILD_DIR/stage.XXXXXX")"
