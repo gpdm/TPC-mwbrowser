@@ -157,14 +157,6 @@ make_image () {
     return 1
   fi
 
-  write_manifest "$payload" "$img" "$size" "$boot" "$actual" "$@" || die "cannot write manifest: $img"
-  {
-    echo
-    echo "$size KiB payload (bytes):"
-    report_payload "$payload" "$@"
-    echo "format: ${img##*/} ($size KiB)"
-    mdir -i "$img" :: || die "cannot list image: $img"
-  } | tee -a "$img.manifest.txt" || die "cannot write image report: $img"
 }
 
 # Function: build_360
@@ -178,7 +170,11 @@ build_360 () {
     echo '      split required'
     prepare_split_payload "$payload"
     make_image "$payload" 360 1 MWB360DISK1 yes "${BOOT_FILES[@]}" || die '360 KiB disk 1 exceeds capacity'
+    finish_image "$payload" "$OUTPUT_DIR/360/360_1.img" 360 yes "${BOOT_FILES[@]}"
     make_image "$payload" 360 2 MWB360DISK2 no "${APP_FILES[@]}" || die '360 KiB disk 2 exceeds capacity'
+    finish_image "$payload" "$OUTPUT_DIR/360/360_2.img" 360 no "${APP_FILES[@]}"
+  else
+    finish_image "$payload" "$OUTPUT_DIR/360/360_1.img" 360 yes "${PAYLOAD_FILES[@]}"
   fi
 }
 
@@ -192,6 +188,7 @@ build_standard_images () {
     prepare_payload "$payload" "$size"
 
     make_image "$payload" "$size" 1 "MWB$size" yes "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
+    finish_image "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "$size" yes "${PAYLOAD_FILES[@]}"
   done
 }
 
