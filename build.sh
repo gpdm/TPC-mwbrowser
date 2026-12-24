@@ -106,31 +106,18 @@ prepare_split_payload () {
   mv -f "$help.tmp" "$help"
 }
 
-# Function: make_image
-# Format a staged floppy, copy its payload and check the actual free space.
+# Function: copy_payload
+# Copy the staged payload and check the actual free space.
 # Return 1 if the payload cannot fit while retaining the runtime reserve.
 # Other failures stop the build.
 # Parameters:
 # - $1: Payload directory
-# - $2: Size in KiB
-# - $3: Disk number
-# - $4: Volume label
-# - $5: Bootable (yes/no)
-# - $6 onwards: Payload filenames
-make_image () {
-  local payload="$1" size="$2" number="$3" label="$4" boot="$5"
-  local img file sub_dir actual n
-  shift 5
-
-  img="$OUTPUT_DIR/$size/${size}_${number}.img"
-  mkdir -p "$OUTPUT_DIR/$size" || die "cannot create output directory: $size"
-  rm -f "$img" || die "cannot remove staged image: $img"
-
-  if [ "$boot" = yes ]; then
-    mformat -i "$img" -C -f "$size" -B "$STAGE_DIR/boot.bin" -v "$label" :: || die "cannot format $img"
-  else
-    mformat -i "$img" -C -f "$size" -v "$label" :: || die "cannot format $img"
-  fi
+# - $2: Image path
+# - $3 onwards: Payload filenames
+copy_payload () {
+  local payload="$1" img="$2"
+  local file sub_dir actual n
+  shift 2
 
   # Create the staged directory tree, including any new application directories.
   find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
@@ -151,12 +138,10 @@ make_image () {
     actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
   done
 
-  [ "$(bytes "$img")" = "$((size * 1024))" ] || die "wrong image size: ${img##*/}"
   if [ "$actual" -lt "$RESERVE" ]; then
     echo "Runtime reserve not met: ${img##*/}"
     return 1
   fi
-
 }
 
 # Function: build_360
@@ -166,12 +151,15 @@ build_360 () {
 
   prepare_payload "$payload" 360
 
-  if ! make_image "$payload" 360 1 MWB360 yes "${PAYLOAD_FILES[@]}"; then
+  make_image "$OUTPUT_DIR/360/360_1.img" 360 MWB360 yes
+  if ! copy_payload "$payload" "$OUTPUT_DIR/360/360_1.img" "${PAYLOAD_FILES[@]}"; then
     echo '      split required'
     prepare_split_payload "$payload"
-    make_image "$payload" 360 1 MWB360DISK1 yes "${BOOT_FILES[@]}" || die '360 KiB disk 1 exceeds capacity'
+    make_image "$OUTPUT_DIR/360/360_1.img" 360 MWB360DISK1 yes
+    copy_payload "$payload" "$OUTPUT_DIR/360/360_1.img" "${BOOT_FILES[@]}" || die '360 KiB disk 1 exceeds capacity'
     finish_image "$payload" "$OUTPUT_DIR/360/360_1.img" 360 yes "${BOOT_FILES[@]}"
-    make_image "$payload" 360 2 MWB360DISK2 no "${APP_FILES[@]}" || die '360 KiB disk 2 exceeds capacity'
+    make_image "$OUTPUT_DIR/360/360_2.img" 360 MWB360DISK2 no
+    copy_payload "$payload" "$OUTPUT_DIR/360/360_2.img" "${APP_FILES[@]}" || die '360 KiB disk 2 exceeds capacity'
     finish_image "$payload" "$OUTPUT_DIR/360/360_2.img" 360 no "${APP_FILES[@]}"
   else
     finish_image "$payload" "$OUTPUT_DIR/360/360_1.img" 360 yes "${PAYLOAD_FILES[@]}"
@@ -187,7 +175,8 @@ build_standard_images () {
     payload="$STAGE_DIR/payload-$size"
     prepare_payload "$payload" "$size"
 
-    make_image "$payload" "$size" 1 "MWB$size" yes "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
+    make_image "$OUTPUT_DIR/$size/${size}_1.img" "$size" "MWB$size" yes
+    copy_payload "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
     finish_image "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "$size" yes "${PAYLOAD_FILES[@]}"
   done
 }
