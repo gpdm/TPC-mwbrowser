@@ -48,44 +48,6 @@ prepare_split_payload () {
   mv -f "$help.tmp" "$help"
 }
 
-# Function: copy_payload
-# Copy the staged payload and check the actual free space.
-# Return 1 if the payload cannot fit while retaining the runtime reserve.
-# Other failures stop the build.
-# Parameters:
-# - $1: Payload directory
-# - $2: Image path
-# - $3 onwards: Payload filenames
-copy_payload () {
-  local payload="$1" img="$2"
-  local file sub_dir actual n
-  shift 2
-
-  # Create the staged directory tree, including any new application directories.
-  find "$payload" -mindepth 1 -type d | while IFS= read -r sub_dir; do
-    sub_dir="${sub_dir#"$payload/"}"
-    mmd -i "$img" "::$sub_dir" || die "cannot create directory $sub_dir in $img"
-  done || die "cannot create directory tree in $img"
-
-  # Check actual free space before copying each file, so unrelated copy
-  # errors cannot be mistaken for insufficient floppy capacity.
-  actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
-  for file in "$@"; do
-    n="$(bytes "$payload/$file")" || die "cannot read file size: $file"
-    if [ "$actual" -lt "$((n + RESERVE))" ]; then
-      echo "Insufficient space for $file (reserve $RESERVE bytes): ${img##*/}"
-      return 1
-    fi
-    mcopy -i "$img" "$payload/$file" "::$file" || die "cannot copy $file to $img"
-    actual="$(free_bytes "$img")" || die "cannot determine free space: ${img##*/}"
-  done
-
-  if [ "$actual" -lt "$RESERVE" ]; then
-    echo "Runtime reserve not met: ${img##*/}"
-    return 1
-  fi
-}
-
 # Function: build_360
 # Build the optimized 360 KiB edition, splitting it across two disks if necessary.
 build_360 () {
@@ -97,9 +59,11 @@ build_360 () {
   select_payload_files 360app 360
   APP_FILES=(${SELECTED_FILES[@]+"${SELECTED_FILES[@]}"})
 
+  validate_boot_payload "${PAYLOAD_FILES[@]}"
   make_image "$OUTPUT_DIR/360/360_1.img" 360 MWB360 yes
   if ! copy_payload "$payload" "$OUTPUT_DIR/360/360_1.img" "${PAYLOAD_FILES[@]}"; then
     echo '      split required'
+    validate_boot_payload ${BOOT_FILES[@]+"${BOOT_FILES[@]}"}
     prepare_split_payload "$payload"
     make_image "$OUTPUT_DIR/360/360_1.img" 360 MWB360DISK1 yes
     copy_payload "$payload" "$OUTPUT_DIR/360/360_1.img" "${BOOT_FILES[@]}" || die '360 KiB disk 1 exceeds capacity'
@@ -121,6 +85,7 @@ build_standard_images () {
     payload="$STAGE_DIR/payload-$size"
     prepare_payload "$payload" "$size" standard "$size"
 
+    validate_boot_payload "${PAYLOAD_FILES[@]}"
     make_image "$OUTPUT_DIR/$size/${size}_1.img" "$size" "MWB$size" yes
     copy_payload "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "${PAYLOAD_FILES[@]}" || die "full payload does not fit $size KiB"
     finish_image "$payload" "$OUTPUT_DIR/$size/${size}_1.img" "$size" yes "${PAYLOAD_FILES[@]}"
@@ -130,8 +95,8 @@ build_standard_images () {
 # Function: build_portable
 # Assemble a flat portable distribution using the same file table and overrides.
 build_portable () {
-  local portable_dir="$OUTPUT_DIR/portable/MWB"
-  local archive="$OUTPUT_DIR/portable/MWB.ZIP"
+  local portable_dir="$STAGE_DIR/portable/MWB"
+  local archive="$STAGE_DIR/portable/MWB.ZIP" archive_bytes
 
   prepare_payload "$portable_dir" PORTABLE portable
 
@@ -146,8 +111,9 @@ build_portable () {
   {
     echo
     echo 'Portable payload (bytes):'
-    report_payload "$portable_dir" "${PAYLOAD_FILES[@]}"
-    echo "format: ${archive##*/} ($(bytes "$archive") bytes)"
+    report_payload "$portable_dir" "${PAYLOAD_FILES[@]}" || die "cannot write payload report: $archive"
+    archive_bytes="$(bytes "$archive")" || die "cannot read archive size: $archive"
+    echo "format: ${archive##*/} ($archive_bytes bytes)"
     (cd "${archive%/*}" && unzip -l "${archive##*/}") || die "cannot list archive: $archive"
   } | tee -a "$archive.manifest.txt" || die "cannot write archive report: $archive"
 }
@@ -155,25 +121,11 @@ build_portable () {
 # Function: publish_outputs
 # Publish the staged floppy images and portable distribution after the build.
 publish_outputs () {
-  local size split=no
-
-  if [ -f "$OUTPUT_DIR/360/360_2.img" ]; then
-    split=yes
-  fi
-
-  for size in 360 "${STANDARD_SIZES[@]}"; do
-    mkdir -p "$IMAGE_DIR/$size"
-    mv -f "$OUTPUT_DIR/$size/"* "$IMAGE_DIR/$size/"
-  done
-
-  # Only disk 2 of the 360 KiB set is optional.
-  if [ "$split" = no ]; then
-    rm -f "$IMAGE_DIR/360/360_2.img" "$IMAGE_DIR/360/360_2.img.manifest.txt"
-  fi
+  publish_images
 
   mkdir -p "$PORTABLE_DIR"
   rm -rf "$PORTABLE_DIR/MWB"
-  mv -f "$OUTPUT_DIR/portable/MWB" "$OUTPUT_DIR/portable/MWB.ZIP" "$OUTPUT_DIR/portable/MWB.ZIP.manifest.txt" "$PORTABLE_DIR/"
+  mv -f "$STAGE_DIR/portable/MWB" "$STAGE_DIR/portable/MWB.ZIP" "$STAGE_DIR/portable/MWB.ZIP.manifest.txt" "$PORTABLE_DIR/"
 }
 
 # -----------------------
