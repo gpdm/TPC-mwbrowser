@@ -1,4 +1,5 @@
-name: Draft TPC-mwbrowser release
+name: Draft release
+run-name: Draft ${{ github.event.repository.name }} release
 
 on:
   push:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
+    secrets: inherit
 
   release:
     needs: [build]
@@ -22,13 +24,13 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
-          name: TPC-mwbrowser
-          path: artifacts/TPC-mwbrowser
+          name: ${{ github.event.repository.name }}
+          path: artifacts/${{ github.event.repository.name }}
 
       - name: Prepare release packages
         shell: bash
         run: |
-          ARTIFACT="artifacts/TPC-mwbrowser"
+          ARTIFACT="artifacts/${{ github.event.repository.name }}"
 
           mkdir -p release
 
@@ -99,7 +101,7 @@ jobs:
 
           gh release create "$GITHUB_REF_NAME" release/*.ZIP \
             --repo "$GITHUB_REPOSITORY" \
-            --title "TPC-mwbrowser ${GITHUB_REF_NAME#v}" \
+            --title "${{ github.event.repository.name }} ${GITHUB_REF_NAME#v}" \
             --draft \
             --verify-tag \
             --notes "$NOTES" \
