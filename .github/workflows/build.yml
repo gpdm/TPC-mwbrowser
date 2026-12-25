@@ -1,4 +1,4 @@
-name: Build TPC-mwbrowser
+name: Build ${{ github.event.repository.name }}
 
 on:
   push:
@@ -26,11 +26,21 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Checkout Artifactory
+        uses: actions/checkout@v6
+        with:
+          repository: gpdm/artifactory
+          token: ${{ secrets.ARTIFACTORY_RO }}
+          path: .artifactory
+          persist-credentials: false
+          sparse-checkout: |
+            CachedPackages/${{ github.event.repository.name }}
+
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            mtools upx-ucl curl zip unzip libdigest-sha-perl  build-essential
+            mtools upx-ucl curl zip unzip libdigest-sha-perl build-essential
 
       - name: Install Deark
         run: |
@@ -40,8 +50,15 @@ jobs:
           sudo install -m 755 /tmp/deark/deark /usr/local/bin/deark
           deark -version
 
+      - name: Provide cached packages (if any)
+        run: |
+          if [ -d ".artifactory/CachedPackages/${{ github.event.repository.name }}" ]; then
+            mv .artifactory/CachedPackages/${{ github.event.repository.name }}/* BUILD/cache/ 2>/dev/null || true
+          fi
+          
       - name: Build distributions
-        run: bash build.sh --refresh
+        run: |
+          bash build.sh --no-refresh
 
       - name: Verify release files
         run: |
@@ -61,10 +78,10 @@ jobs:
             test -s BUILD/images/360/360_2.img.manifest.txt
           fi
 
-      - name: Upload TPC-mwbrowser package
+      - name: Upload ${{ github.event.repository.name }} package
         uses: actions/upload-artifact@v7
         with:
-          name: TPC-mwbrowser
+          name: ${{ github.event.repository.name }}
           path: |
             BUILD/images/*/*.img
             BUILD/images/*/*.img.manifest.txt
