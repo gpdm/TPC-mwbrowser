@@ -51,10 +51,10 @@ jobs:
           sudo install -m 755 /tmp/deark/deark /usr/local/bin/deark
           deark -version
 
-      - name: Provide cached packages (if any)
+      - name: Provide cached packages (if any) from artifactory
         run: |
           if [ -d ".artifactory/CachedPackages/${{ github.event.repository.name }}" ]; then
-            mv .artifactory/CachedPackages/${{ github.event.repository.name }}/* BUILD/cache/ 2>/dev/null || true
+            mv -v .artifactory/CachedPackages/${{ github.event.repository.name }}/* BUILD/cache/ 2>/dev/null || true
           fi
           
       - name: Build distributions
