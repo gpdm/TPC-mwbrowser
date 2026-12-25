@@ -1,4 +1,4 @@
-name: Build ${{ github.event.repository.name }}
+name: Build TPC-mwbrowser
 
 on:
   push:
