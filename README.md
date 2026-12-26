@@ -2,7 +2,7 @@
 
 TPC-mwbrowser is a compact, bootable DOS Internet browsing environment for vintage PCs, designed as a companion project to [TPC-VModem](https://github.com/gpdm/TPC-VModem). It targets the original IBM PC and compatible systems, including 8086 and 8088 machines.
 
-It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/net/dosppp/), [mTCP](https://www.brutman.com/mTCP/) PING, [CuteMouse](https://cutemouse.sourceforge.net/) and [MicroWeb](https://github.com/jhhoward/MicroWeb).
+It combines [FreeDOS](https://www.freedos.org/), [DOSPPP](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/net/dosppp/), [mTCP](https://www.brutman.com/mTCP/) PING or [WatTCP](https://ftp.funet.fi/pub/files/index/msdos/communications/networking/wattcp/apps.zip) PING respectively (only for the 360 distro), [CuteMouse](https://cutemouse.sourceforge.net/) and [MicroWeb](https://github.com/jhhoward/MicroWeb).
 
 TPC-mwbrowser is neither a fork of MicroWeb nor an official MicroWeb distribution.
 
@@ -37,7 +37,8 @@ BROWSE
 HANGUP
 ```
 
-* `DIAL` establishes the PPP connection and calls `NETCFG` to generate the network configuration.
+* `DIAL` establishes the PPP connection using `EPPPD` and calls `NETCFG` to generate the network configuration.
+* `LSDIAL` does the same as `DIAL`, but uses `LSPPP` instead
 * `BROWSE` launches MicroWeb.
 * `HANGUP` disconnects.
 * `HELP` lists the available commands.
@@ -51,6 +52,7 @@ To accommodate the entire distribution on a single floppy disk, several optimiza
 * UPX executable compression to reduce the disk footprint.
 * SvarCOM as a lightweight alternative to the FreeCOM command interpreter.
 * Reduced MicroWeb graphics support, retaining only the CGA and LOWRES data packs.
+* Bundles only `LSPPP` and `LSDIAL` as default dialer, `EPPPD` and `DIAL` are intentionally omitted
 
 Higher resolution graphics modes have been omitted to save disk space. This should not be a significant limitation given the intended hardware.
 
