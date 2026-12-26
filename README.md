@@ -51,14 +51,9 @@ To accommodate the entire distribution on a single floppy disk, several optimiza
 
 * UPX executable compression to reduce the disk footprint.
 * SvarCOM as a lightweight alternative to the FreeCOM command interpreter.
-* Reduced MicroWeb graphics support, retaining only the CGA and LOWRES data packs.
 * Bundles only `LSPPP` and `LSDIAL` as default dialer, `EPPPD` and `DIAL` are intentionally omitted
 
-Higher resolution graphics modes have been omitted to save disk space. This should not be a significant limitation given the intended hardware.
-
 When built without UPX compression, the distribution may require two floppy disks, in which case the startup procedure will prompt you to switch disks as required.
-
-The larger floppy editions retain the full set of MicroWeb graphics data packs.
 
 ### Serial port and baud rate configuration
 
