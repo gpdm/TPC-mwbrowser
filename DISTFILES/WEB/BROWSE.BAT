@@ -5,7 +5,7 @@ IF "%MTCPCFG%"=="" GOTO NOCONN
 IF NOT EXIST %MTCPCFG% GOTO NOCONN
 
 :CHECKDISK
-IF EXIST A:\WEB\MICROWEB.EXE GOTO PRERUN
+IF EXIST A:\WEB\MICROWEB.EXE GOTO RUN
 ECHO Current disk:
 VOL A:
 ECHO Some runtime files are missing. Please switch disks.
@@ -18,7 +18,6 @@ REM or else it won't find its runtime files
 A:
 cd \WEB
 MICROWEB http://www.visp.test
-IF ERRORLEVEL 1 GOTO MWERROR
 GOTO END
 
 :NOCONN
