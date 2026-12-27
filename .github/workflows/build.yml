@@ -73,5 +73,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ github.event.repository.name }}
-          path: BUILD/images/
+          path: |
+            BUILD/images/
+            BUILD/portable/MWB.ZIP
+            BUILD/portable/MWB.manifest.txt
           if-no-files-found: error
