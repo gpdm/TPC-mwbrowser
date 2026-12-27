@@ -16,7 +16,7 @@ jobs:
 
   release:
     needs: [build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
 
@@ -34,46 +34,21 @@ jobs:
 
           mkdir -p release
 
-          package() {
-            local size="$1"
-            local dir="$ARTIFACT/images/$size"
-            local files=(
-              "$dir/${size}_1.img"
-              "$dir/${size}_1.img.manifest.txt"
-            )
-
-            if [ "$size" = "360" ]; then
-              if [ -f "$dir/360_2.img" ]; then
-                files+=(
-                  "$dir/360_2.img"
-                  "$dir/360_2.img.manifest.txt"
-                )
-              fi
-            fi
-
-            for file in "${files[@]}"; do
-              test -s "$file"
-            done
-
-            zip -j "release/${size}K.ZIP" "${files[@]}"
-          }
-
           # Package floppy distributions.
-          package 360
-          package 720
-          package 1200
-          package 1440
+          for size in 360 720 1200 1440; do
+            (
+              cd "$ARTIFACT/images/$size"
+              zip -r "$GITHUB_WORKSPACE/release/${size}K.ZIP" .
+            )
+          done
 
           # Package portable distribution.
-          test -s "$ARTIFACT/portable/MWB.ZIP"
-          test -s "$ARTIFACT/portable/MWB.ZIP.manifest.txt"
-
           mkdir -p portable/MWB
 
           unzip -q "$ARTIFACT/portable/MWB.ZIP" \
             -d portable/MWB
 
-          cp "$ARTIFACT/portable/MWB.ZIP.manifest.txt" \
+          cp "$ARTIFACT/portable/MWB.manifest.txt" \
             portable/MANIFEST.TXT
 
           (

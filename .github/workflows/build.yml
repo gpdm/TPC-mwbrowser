@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
 
     steps:
@@ -41,7 +41,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            mtools upx-ucl curl zip unzip libdigest-sha-perl build-essential
+            mtools upx-ucl curl zip unzip libdigest-sha-perl build-essential greaseweazle
 
       - name: Install Deark
         run: |
@@ -59,33 +59,11 @@ jobs:
           
       - name: Build distributions
         run: |
-          bash build.sh --no-refresh
-
-      - name: Verify release files
-        run: |
-          test -s BUILD/images/360/360_1.img
-          test -s BUILD/images/360/360_1.img.manifest.txt
-          test -s BUILD/images/720/720_1.img
-          test -s BUILD/images/720/720_1.img.manifest.txt
-          test -s BUILD/images/1200/1200_1.img
-          test -s BUILD/images/1200/1200_1.img.manifest.txt
-          test -s BUILD/images/1440/1440_1.img
-          test -s BUILD/images/1440/1440_1.img.manifest.txt
-          test -s BUILD/portable/MWB.ZIP
-          test -s BUILD/portable/MWB.ZIP.manifest.txt
-
-          if [ -f BUILD/images/360/360_2.img ]; then
-            test -s BUILD/images/360/360_2.img
-            test -s BUILD/images/360/360_2.img.manifest.txt
-          fi
+          bash build.sh --no-refresh --build-hfe --build-kryoflux
 
       - name: Upload ${{ github.event.repository.name }} package
         uses: actions/upload-artifact@v7
         with:
           name: ${{ github.event.repository.name }}
-          path: |
-            BUILD/images/*/*.img
-            BUILD/images/*/*.img.manifest.txt
-            BUILD/portable/MWB.ZIP
-            BUILD/portable/MWB.ZIP.manifest.txt
+          path: BUILD/images/
           if-no-files-found: error

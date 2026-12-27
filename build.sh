@@ -16,10 +16,12 @@ SOURCES_FILE="$PROJECT_DIR/sources.conf"
 FILES_FILE="$PROJECT_DIR/files.conf"
 DISTFILES_DIR="$PROJECT_DIR/DISTFILES"
 RESERVE=3072
-REFRESH=ask
+STANDARD_SIZES=(720 1200 1440)
+
+# Build option defaults are defined in lib/build/common.sh.
+# Project-specific overrides:
 UPX_MODE=SELECT
 UPX_SELECTION=(360)
-STANDARD_SIZES=(720 1200 1440)
 
 PINS=()
 FILE_ROWS=()
@@ -97,7 +99,7 @@ build_standard_images () {
 # Assemble a flat portable distribution using the same file table and overrides.
 build_portable () {
   local portable_dir="$STAGE_DIR/portable/MWB"
-  local archive="$STAGE_DIR/portable/MWB.ZIP" archive_bytes
+  local archive="$STAGE_DIR/portable/MWB.ZIP"
 
   prepare_payload "$portable_dir" PORTABLE portable
 
@@ -108,15 +110,6 @@ build_portable () {
   )
 
   write_manifest "$portable_dir" "$archive" PORTABLE no "" "${PAYLOAD_FILES[@]}" || die "cannot write manifest: $archive"
-
-  {
-    echo
-    echo 'Portable payload (bytes):'
-    report_payload "$portable_dir" "${PAYLOAD_FILES[@]}" || die "cannot write payload report: $archive"
-    archive_bytes="$(bytes "$archive")" || die "cannot read archive size: $archive"
-    echo "format: ${archive##*/} ($archive_bytes bytes)"
-    (cd "${archive%/*}" && unzip -l "${archive##*/}") || die "cannot list archive: $archive"
-  } | tee -a "$archive.manifest.txt" || die "cannot write archive report: $archive"
 }
 
 # Function: publish_outputs
@@ -126,7 +119,7 @@ publish_outputs () {
 
   mkdir -p "$PORTABLE_DIR"
   rm -rf "$PORTABLE_DIR/MWB"
-  mv -f "$STAGE_DIR/portable/MWB" "$STAGE_DIR/portable/MWB.ZIP" "$STAGE_DIR/portable/MWB.ZIP.manifest.txt" "$PORTABLE_DIR/"
+  mv -f "$STAGE_DIR/portable/MWB" "$STAGE_DIR/portable/MWB.ZIP" "$STAGE_DIR/portable/MWB.manifest.txt" "$PORTABLE_DIR/"
 }
 
 # -----------------------
